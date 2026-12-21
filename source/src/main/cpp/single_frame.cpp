@@ -3,8 +3,27 @@
 #include "raw_parallel.h"
 #include "linear_color.h"
 #include "raw_trace.h"
+#include "vulkan/raw_vulkan.h"
+
+#include <new>
+#include <stdexcept>
+
+#if defined(__ANDROID__)
+#include <android/log.h>
+#endif
 
 namespace flash::rawpipeline {
+namespace {
+
+void logGpuFallback(const char* message) {
+#if defined(__ANDROID__)
+    __android_log_print(ANDROID_LOG_WARN, "FlashRawPipeline", "GPU chroma denoise failed, using CPU: %s", message);
+#else
+    (void)message;
+#endif
+}
+
+} // namespace
 
 SingleDevelopedFrame processSingleFrame(
     const RawPlane& raw, const BayerRaster& raster, const std::array<float, 3>& whiteBalance,
@@ -15,7 +34,21 @@ SingleDevelopedFrame processSingleFrame(
     {
         TraceSection trace("Flash chroma denoise");
         const auto started = PipelineClock::now();
-        denoiseChroma(developed.rgb, raster.width, raster.height, whiteBalance, noise);
+        if (developed.backend != RawDevelopmentBackend::Cpu) {
+            try {
+                denoiseChromaVulkan(developed.rgb, raster.width, raster.height, whiteBalance, noise);
+            } catch (const std::runtime_error& error) {
+                // The Vulkan context was created for development; an unsupported device still
+                // falls back to the CPU port instead of failing the frame.
+                logGpuFallback(error.what());
+                denoiseChroma(developed.rgb, raster.width, raster.height, whiteBalance, noise);
+            } catch (const std::bad_alloc&) {
+                logGpuFallback("out of memory");
+                denoiseChroma(developed.rgb, raster.width, raster.height, whiteBalance, noise);
+            }
+        } else {
+            denoiseChroma(developed.rgb, raster.width, raster.height, whiteBalance, noise);
+        }
         timings.denoiseMs = elapsedMs(started);
     }
     {

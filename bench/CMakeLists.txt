@@ -12,6 +12,7 @@ add_executable(fil_bench
     "${core}/chroma_denoise.cpp"
     "${core}/vulkan/raw_vulkan.cpp"
     "${core}/vulkan/fil_pipeline.cpp"
+    "${core}/vulkan/chroma_pipeline.cpp"
     "${core}/vulkan/vulkan_compute.cpp"
 )
 add_dependencies(fil_bench rawpipeline)
@@ -22,4 +23,4 @@ endif()
 target_compile_features(fil_bench PRIVATE cxx_std_17)
 target_compile_options(fil_bench PRIVATE -O3 -Wall -Wextra)
 target_include_directories(fil_bench PRIVATE "${core}" "${CMAKE_CURRENT_BINARY_DIR}/rawpipeline-core/raw-vulkan")
-target_link_libraries(fil_bench PRIVATE rawpipeline_amaze rawr_amaze rawpipeline_parallel android)
+target_link_libraries(fil_bench PRIVATE rawpipeline_amaze rawr_amaze rawpipeline_parallel android log)

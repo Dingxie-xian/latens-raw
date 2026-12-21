@@ -1,0 +1,44 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// SPDX-License-Identifier: GPL-3.0-only
+// One a-trous scale on the half-resolution chroma plane: an edge-stopped coarse estimate and
+// the (U', V') chroma detail layer. Luma is only the edge guide, never denoised.
+layout(local_size_x = 16, local_size_y = 16) in;
+layout(std430, set = 0, binding = 3) readonly buffer Fine { vec4 fine[]; };
+layout(std430, set = 0, binding = 4) writeonly buffer Coarse { vec4 coarse[]; };
+layout(std430, set = 0, binding = 8) writeonly buffer Detail { vec2 detail[]; };
+#include "chroma_common.glsl"
+
+float b3(int i) {
+    return (i == 0 || i == 4) ? 1.0 / 16.0 : ((i == 1 || i == 3) ? 4.0 / 16.0 : 6.0 / 16.0);
+}
+
+void main() {
+    uvec2 c = gl_GlobalInvocationID.xy;
+    if (c.x >= p.dims.z || c.y >= p.dims.w) return;
+    ivec2 hd = ivec2(p.dims.zw);
+    int s = int(p.ctl.x);
+    int mult = 1 << s;
+    ivec2 ic = ivec2(c);
+    vec4 f0 = fine[c.y * p.dims.z + c.x];
+    float invL2 = 1.0 / levelVariance(s);
+    float wsum = 0.0;
+    vec3 acc = vec3(0.0);
+    for (int jj = 0; jj < 5; jj++) {
+        int yy = clamp(ic.y + mult * (jj - 2), 0, hd.y - 1);
+        for (int ii = 0; ii < 5; ii++) {
+            int xx = clamp(ic.x + mult * (ii - 2), 0, hd.x - 1);
+            vec3 f = fine[yy * hd.x + xx].xyz;
+            vec2 d = f0.xy - f.xy;
+            float dg = f0.z - f.z;
+            float e = dot(d, d) * invL2 * p.edge.y + dg * dg * p.edge.z - 9.0;
+            float w = b3(jj) * b3(ii) * (e > 20.0 ? 0.0 : exp2(-max(e, 0.0)));
+            wsum += w;
+            acc += w * f;
+        }
+    }
+    vec3 avg = acc / wsum;
+    uint ci = c.y * p.dims.z + c.x;
+    coarse[ci] = vec4(avg, 0.0);
+    detail[ci] = f0.xy - avg.xy;
+}

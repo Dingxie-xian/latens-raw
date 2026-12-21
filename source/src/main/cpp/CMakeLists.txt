@@ -29,7 +29,7 @@ add_library(rawpipeline SHARED
     hdr/hdr_alignment.cpp
     hdr/hdr_merge.cpp
 )
-target_link_libraries(rawpipeline PRIVATE burstmerge_core rawpipeline_amaze rawpipeline_parallel rawr_amaze android)
+target_link_libraries(rawpipeline PRIVATE burstmerge_core rawpipeline_amaze rawpipeline_parallel rawr_amaze android log)
 target_compile_options(rawpipeline PRIVATE -O3 -Wall -Wextra)
 target_link_options(rawpipeline PRIVATE -Wl,--exclude-libs,ALL)
 set_target_properties(rawpipeline PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN YES)

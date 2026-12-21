@@ -3,6 +3,7 @@
 #include "../amaze/demosaic.h"
 #include "../raw_trace.h"
 #include "amaze/Amaze.hpp"
+#include "chroma_pipeline.h"
 #include "fil_pipeline.h"
 #include "vulkan_compute.h"
 
@@ -319,6 +320,28 @@ public:
             developFrame(reference, raster, geometry, referenceCalibration, buffers, demosaic),
             developFrame(highlight, raster, geometry, highlightCalibration, buffers, demosaic),
         };
+    }
+
+    void denoiseChroma(std::vector<float>& rgb, int width, int height,
+                       const std::array<float, 3>& whiteBalance, const ChromaNoiseModel& noise) {
+        if (!chroma_) {
+            chroma_ = std::make_unique<ChromaPipeline>(device_, cache_, properties_, memory_, bufferLimit_);
+        }
+        {
+            const TraceSection trace("Chroma denoise GPU upload");
+            chroma_->upload(rgb, width, height, whiteBalance, noise);
+        }
+        {
+            const TraceSection trace("Chroma denoise GPU submit/wait");
+            beginCommands();
+            chroma_->record(command_);
+            computeBarrier(command_, VK_PIPELINE_STAGE_HOST_BIT, VK_ACCESS_HOST_READ_BIT);
+            submitAndWait();
+        }
+        {
+            const TraceSection trace("Chroma denoise GPU readback");
+            chroma_->readback(rgb);
+        }
     }
 
     SingleBayerVulkan developSingle(const RawPlane& raw, const BayerRaster& raster,
@@ -661,6 +684,7 @@ private:
         rcd_.reset();
         filRgb_.reset();
         fil_.reset();
+        chroma_.reset();
         if (timestamps_) vkDestroyQueryPool(device_, timestamps_, nullptr);
         if (expand_) vkDestroyPipeline(device_, expand_, nullptr);
         if (prepare_) vkDestroyPipeline(device_, prepare_, nullptr);
@@ -698,6 +722,7 @@ private:
     std::unique_ptr<RcdPipeline> rcd_;
     std::unique_ptr<FilPipeline> fil_;
     std::unique_ptr<RgbReadback> filRgb_;
+    std::unique_ptr<ChromaPipeline> chroma_;
 };
 
 struct SharedVulkan {
@@ -743,6 +768,18 @@ SingleBayerVulkan developSingleVulkan(const RawPlane& raw, const BayerRaster& ra
     const auto calibration = validateRawPlane(raw, raster);
     return withRawVulkan([&](RawVulkan& gpu) {
         return gpu.developSingle(raw, raster, calibration, whiteBalance, highlights, output, timings);
+    });
+}
+
+void denoiseChromaVulkan(std::vector<float>& rgb, int width, int height,
+    const std::array<float, 3>& whiteBalance, const ChromaNoiseModel& noise) {
+    if (!noise.valid() || width < 2 || height < 2 ||
+        !(whiteBalance[0] > 0.0f && whiteBalance[1] > 0.0f && whiteBalance[2] > 0.0f) ||
+        rgb.size() != size_t(width) * size_t(height) * 3) {
+        return;
+    }
+    withRawVulkan([&](RawVulkan& gpu) {
+        gpu.denoiseChroma(rgb, width, height, whiteBalance, noise);
     });
 }
 

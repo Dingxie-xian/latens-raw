@@ -1,0 +1,70 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// SPDX-License-Identifier: GPL-3.0-only
+// Full resolution: luma-guided upsample of the denoised chroma, keep-real protection, the
+// Wiener-gated fine-band luma reference, and colour ratios applied at the pixel's own linear
+// luma (luma is never changed). Mirrors the closing stage of chroma_denoise.cpp.
+layout(local_size_x = 16, local_size_y = 16) in;
+layout(std430, set = 0, binding = 5) readonly buffer Accum { vec4 accum[]; };
+layout(std430, set = 0, binding = 7) readonly buffer FineBand { float fineBand[]; };
+#include "chroma_common.glsl"
+
+void main() {
+    uvec2 px = gl_GlobalInvocationID.xy;
+    if (px.x >= p.dims.x || px.y >= p.dims.y) return;
+    ivec2 full = ivec2(p.dims.xy);
+    ivec2 hd = ivec2(p.dims.zw);
+    uint fi = px.y * p.dims.x + px.x;
+    vec3 src = loadRgb(px.x, px.y);
+    vec3 axes = toAxes(vstForward(src));
+    float fpY = (float(px.y) + 0.5) * 0.5 - 0.5;
+    int iy = int(floor(fpY));
+    float fy = fpY - float(iy);
+    float fpX = (float(px.x) + 0.5) * 0.5 - 0.5;
+    int ix = int(floor(fpX));
+    float fx = fpX - float(ix);
+    vec2 sumG = vec2(0.0), sumB = vec2(0.0);
+    float wG = 0.0, ys = 0.0;
+    for (int j = 0; j < 2; j++) {
+        int yy = clamp(iy + j, 0, hd.y - 1);
+        float wy = j == 0 ? 1.0 - fy : fy;
+        for (int i = 0; i < 2; i++) {
+            int xx = clamp(ix + i, 0, hd.x - 1);
+            float wl = (i == 0 ? 1.0 - fx : fx) * wy;
+            vec4 r = accum[yy * hd.x + xx];
+            float dg = axes.z - r.z;
+            float w = wl * exp2(-dg * dg * p.edge.w);
+            sumG += w * r.xy;
+            wG += w;
+            sumB += wl * r.xy;
+            ys += wl * r.z;
+        }
+    }
+    vec2 uv = wG > 1e-4 ? sumG / wG : sumB;
+    ivec2 hq = clamp(ivec2(px) / 2, ivec2(0), hd - 1);
+    float conf = accum[hq.y * hd.x + hq.x].w;
+    if (p.misc.y > 0.0) {
+        vec2 dc = (axes.xy - uv) / vec2(p.fine.x, p.fine.y);
+        float keep = smoothstep(p.misc.y, 2.25 * p.misc.y, dot(dc, dc));
+        uv = mix(uv, axes.xy, keep * conf);
+    }
+    float n = 0.0;
+    for (int j = -1; j <= 1; j++) {
+        int yy = clamp(int(px.y) + j, 0, full.y - 1);
+        for (int i = -1; i <= 1; i++) {
+            int xx = clamp(int(px.x) + i, 0, full.x - 1);
+            float d = fineBand[yy * full.x + xx] / p.fine.z;
+            float w = float((i == 0 ? 2 : 1) * (j == 0 ? 2 : 1));
+            n += w * d * d;
+        }
+    }
+    n /= 16.0;
+    float ysRef = ys + max(0.0, 1.0 - p.fine.w * p.fine.w / max(n, 1e-6)) * fineBand[fi];
+    vec3 smoothAxes = fromAxes(vec3(uv, ysRef));
+    vec3 smoothRgb = max(vstInverse(smoothAxes) * p.wb.xyz, vec3(0.0));
+    float smoothSum = smoothRgb.x + smoothRgb.y + smoothRgb.z;
+    float originalSum = max(dot(src, p.wb.xyz), 0.0);
+    vec3 outRgb = smoothSum > 1e-7 ? smoothRgb * (originalSum / smoothSum) : vec3(originalSum / 3.0);
+    outRgb /= p.wb.xyz;
+    storeRgb(px.x, px.y, outRgb);
+}

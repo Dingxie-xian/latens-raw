@@ -34,16 +34,16 @@ capture.capture(session, previewResult, workerExecutor) { result ->
 
 已有 Camera2 采集逻辑可以直接使用 `RawPipeline.process(frame, characteristics, options)`，在调用期间保持 `frame.image` 打开。默认用 `CameraCharacteristics` 里的 DNG 风格颜色标定（`SENSOR_COLOR_TRANSFORM1/2`、`SENSOR_FORWARD_MATRIX1/2`、`SENSOR_CALIBRATION_TRANSFORM1/2`、`SENSOR_REFERENCE_ILLUMINANT1/2`）配合本帧 `SENSOR_NEUTRAL_COLOR_POINT` 解析色彩变换，输出线性 sRGB；相机不提供可用标定时回退到帧的 Camera2 增益与色彩矩阵。`SingleRawOptions(colorTransformSource = ColorTransformSource.CAMERA2_HAL)` 可强制走 Camera2 as-shot 路线做 A/B。相机发布了占位 ForwardMatrix 时，设置 `RawPipeline.cameraManager` 可从同传感器相机借用标定。显式传入 `CameraColorTransform` 时优先使用它。`highlightReconstruction = false` 可用同一张 RAW 做对照。`SingleRawTimings` 提供各段耗时，负的 Vulkan 阶段耗时表示设备未提供该计时。`LinearRgbImage.developmentBackend` 标明实际路线。
 
-| 后端 | 前处理、FILCamera | RCD |
-| --- | --- | --- |
-| `CPU` | CPU，ARM64 紧邻样本用向量指令解包 | CPU |
-| `VULKAN_RAW` | Vulkan | CPU，映射支持 CPU 缓存时直接读 GPU 的 Bayer |
-| `VULKAN` | Vulkan | Vulkan |
-| `AUTO`（单帧默认） | 优先 `VULKAN_RAW`，该路径不可用时走 CPU | CPU |
+| 后端 | 前处理、FILCamera | RCD | 色度降噪 |
+| --- | --- | --- | --- |
+| `CPU` | CPU，ARM64 紧邻样本用向量指令解包 | CPU | CPU |
+| `VULKAN_RAW` | Vulkan | CPU，映射支持 CPU 缓存时直接读 GPU 的 Bayer | Vulkan |
+| `VULKAN` | Vulkan | Vulkan | Vulkan |
+| `AUTO`（单帧默认） | 优先 `VULKAN_RAW`，该路径不可用时走 CPU | CPU | Vulkan |
 
-在支持 Camera2 RAW 的 Android 10+ ARM64 设备上可使用 CPU。Vulkan 路线检查计算、存储和分配限制。Vulkan 前处理与重建在同一次提交内执行，缓冲区和管线可以在连续拍摄间复用。末端的色度降噪、镜头阴影校正与颜色变换均走 CPU。
+在支持 Camera2 RAW 的 Android 10+ ARM64 设备上可使用 CPU。Vulkan 路线检查计算、存储和分配限制。Vulkan 前处理与重建在同一次提交内执行，缓冲区和管线可以在连续拍摄间复用。末端的镜头阴影校正与颜色变换仍由 CPU 执行；Vulkan 路线的色度降噪在共享 Vulkan 上下文里由计算着色器完成，设备不支持该管线或执行失败时回退到 CPU 移植。
 
-色度降噪目前是 rawr 算法的 CPU 移植（rawr 原始实现是 GPU 着色器）：它保留 rawr 的半分辨率六尺度结构，在 12 MP 上比被替换的旧色度降噪明显更慢，后续可改为 Vulkan 计算管线。噪声曲线缺失或无效时该阶段直接跳过。
+色度降噪在 Vulkan 路线上是 rawr 算法的 GPU 移植（`vulkan/shaders/chroma_*.comp`、`vulkan/shaders/chroma_common.glsl` 与 `vulkan/chroma_pipeline.cpp`）：与 rawr 原始实现一样使用计算着色器，数据放在存储缓冲里，并按设备单缓冲上限把全分辨率 RGB 拆成两条行带。CPU 路线上保留同一算法的 CPU 参考实现（`chroma_denoise.cpp`），也用于回退和数值对照。两条路径都保留 rawr 的半分辨率六尺度结构，只改色度不改亮度，保留真实颜色和黑电平裁剪修正，并关闭了 rawr 默认丢弃中粗色度带的粗带阈值。噪声曲线缺失或无效时该阶段直接跳过。
 
 小米 13 上的快门实测、相同 RAW 回放及优化前后对照见 [单帧管线真机测速](docs/FILCamera-单帧管线真机测速.md)。
 
@@ -65,7 +65,7 @@ capture.capture(session, previewResult, workerExecutor) { result ->
 | 镜头阴影校正 | 默认打开。单帧路径先把未乘增益的相机 RGB 送去色度降噪，之后才按有效传感器坐标对 Camera2 增益表做双线性插值，把 R、偶数行 G、奇数行 G、B 的增益乘到 RGB（G 取两路平均）。旧的双帧路径仍在 Bayer 域应用。`lensShadingCorrection = false` 跳过本模块乘增益的步骤。逐帧报告应用、关闭或增益表缺失。若相机已在 RAW 输出中做了部分校正，输出的 `sensorLensShadingApplied` 会提供设备回报状态。 |
 | 去马赛克 | 默认使用 RCD。旧代码可显式选择 AMaZE。两种算法接收经镜头增益调整的线性 RAW 值。 |
 | CalibRaw HDR | 按曝光时间、ISO、光圈对齐曝光，做全局配准、运动区域抑制和高光权重融合。配准失败或短曝光无一致区域时保留 0 EV 图像，并在 `frames[1].hdrUse` 提供原因。 |
-| 色度降噪 | 移植 rawr ChromaDenoise 的 CPU 路径：由 `SENSOR_NOISE_PROFILE` 推得的绿色通道噪声模型（`方差 = a×信号 + b`）驱动，半分辨率方差稳定平面 + 6 尺度 à-trous + 局部维纳收缩 + 亮度引导上采样，只改色度不改亮度，保留真实颜色（`keepReal`）与黑电平裁剪修正；关闭了 rawr 默认丢弃中粗色度带的粗带阈值。噪声曲线缺失或无效时跳过降噪。 |
+| 色度降噪 | 移植 rawr ChromaDenoise：CPU 参考路径和 Vulkan GPU 路径（Vulkan 路线默认）。由 `SENSOR_NOISE_PROFILE` 推得的绿色通道噪声模型（`方差 = a×信号 + b`）驱动，半分辨率方差稳定平面 + 6 尺度 à-trous + 局部维纳收缩 + 亮度引导上采样，只改色度不改亮度，保留真实颜色（`keepReal`）与黑电平裁剪修正；关闭了 rawr 默认丢弃中粗色度带的粗带阈值。噪声曲线缺失或无效时跳过降噪。 |
 | 白平衡及色彩 | 默认用相机静态 DNG 风格标定 + 本帧 as-shot neutral 解析双光源插值，输出线性 sRGB（从 rawr/RawLens 的 DNG 路线移植）；不可用时回退到 0 EV 的 Camera2 增益和色彩矩阵。两路绿增益取平均用于去马赛克后的 G 通道。显式提供 `CameraColorTransform` 时优先使用它。 |
 
 输出为传感器方向、行内交错的 RGB float32。像素可以为负或大于 1，供后续算法处理。结果包含实际图像在传感器上的坐标、色彩空间以及逐帧曝光、饱和和融合状态。

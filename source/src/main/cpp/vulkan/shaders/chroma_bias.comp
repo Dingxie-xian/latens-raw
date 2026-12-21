@@ -1,0 +1,36 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// SPDX-License-Identifier: GPL-3.0-only
+// Half resolution: smooth the channel means (7x7 taps, step 2) and solve the clip-bias
+// correction per channel, gated by the local fraction of clipped samples.
+layout(local_size_x = 16, local_size_y = 16) in;
+layout(std430, set = 0, binding = 1) readonly buffer Mean { vec4 mean[]; };
+layout(std430, set = 0, binding = 2) writeonly buffer Delta { vec4 delta[]; };
+#include "chroma_common.glsl"
+
+void main() {
+    uvec2 hp = gl_GlobalInvocationID.xy;
+    if (hp.x >= p.dims.z || hp.y >= p.dims.w) return;
+    ivec2 hd = ivec2(p.dims.zw);
+    ivec2 c = ivec2(hp);
+    vec4 acc = vec4(0.0);
+    float wsum = 0.0;
+    for (int j = -3; j <= 3; j++) {
+        for (int i = -3; i <= 3; i++) {
+            float w = exp(-float(i * i + j * j) / 5.12);
+            ivec2 q = clamp(c + ivec2(i, j) * 2, ivec2(0), hd - 1);
+            acc += w * mean[q.y * hd.x + q.x];
+            wsum += w;
+        }
+    }
+    acc /= wsum;
+    float gate = smoothstep(0.0, 0.02, acc.w);
+    vec3 d = vec3(0.0);
+    if (gate > 0.0) {
+        d = vec3(clipBiasDelta(acc.r, p.noise.x, p.noise.y),
+                 clipBiasDelta(acc.g, p.noise.x, p.noise.y),
+                 clipBiasDelta(acc.b, p.noise.x, p.noise.y)) * gate;
+    }
+    float conf = 1.0 - smoothstep(kClipFadeLo, kClipFadeHi, acc.w);
+    delta[hp.y * p.dims.z + hp.x] = vec4(d, conf);
+}

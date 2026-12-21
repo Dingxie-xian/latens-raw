@@ -23,7 +23,7 @@ RawPipeline.process(capture, options).use { image ->
 
 `LinearRgbImage` 独立持有原生内存，使用完关闭。输出为传感器方向的交错 Float32 RGB。默认用 CameraCharacteristics 的 DNG 风格颜色标定配合本帧 as-shot neutral 解析出线性 sRGB，相机不提供标定或 neutral 时回退到 Camera2 白平衡和色彩矩阵（`SingleRawOptions(colorTransformSource = ColorTransformSource.CAMERA2_HAL)` 可强制走 Camera2 路线做 A/B）；也可传入显式 `CameraColorTransform`。为下游保留负值和超过 1.0 的线性值。`copyRowsTo` 会向调用方的缓冲复制指定行。宿主不需要整图时可以按行读取。
 
-`AUTO` 在支持的设备上用 Vulkan 完成 RAW 前处理与 FIL 高光重建，由 CPU 执行 RCD、rawr 色度降噪、RGB 域镜头阴影和色彩变换。色度降噪由 `SENSOR_NOISE_PROFILE` 驱动，相机未报告噪声曲线时跳过。`CPU`、`VULKAN_RAW`、`VULKAN` 仍是显式可选路线，实际结果从 `developmentBackend` 查询。`highlightReconstruction` 和 `lensShadingCorrection` 可各自关闭。`SingleRawTimings.prepareMs` 在 S1/S2 融合边界计时。GPU 路线的着色器用 GPU 时间戳，`transferMs` 包含主机侧准备与读回开销。供核验的细分栅栏、内存分配和 S0/S8 轨迹在测试目录。
+`AUTO` 在支持的设备上用 Vulkan 完成 RAW 前处理、FIL 高光重建与 rawr 色度降噪，由 CPU 执行 RCD、RGB 域镜头阴影和色彩变换。色度降噪由 `SENSOR_NOISE_PROFILE` 驱动，相机未报告噪声曲线时跳过。`CPU`、`VULKAN_RAW`、`VULKAN` 仍是显式可选路线，实际结果从 `developmentBackend` 查询。`highlightReconstruction` 和 `lensShadingCorrection` 可各自关闭。`SingleRawTimings.prepareMs` 在 S1/S2 融合边界计时。GPU 路线的着色器用 GPU 时间戳，`transferMs` 包含主机侧准备与读回开销。供核验的细分栅栏、内存分配和 S0/S8 轨迹在测试目录。
 
 ## 构建
 

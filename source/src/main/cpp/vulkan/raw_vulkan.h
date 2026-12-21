@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../chroma_denoise.h"
 #include "../raw_develop.h"
 
 namespace flash::rawpipeline {
@@ -13,5 +14,10 @@ enum class SingleVulkanOutput { Bayer, CpuRcd, GpuRcd };
 
 SingleBayerVulkan developSingleVulkan(const RawPlane& raw, const BayerRaster& raster,
     const std::array<float, 3>& whiteBalance, bool highlights, SingleVulkanOutput output, SingleDevelopTimings& timings);
+
+// GPU port of denoiseChroma. Throws std::runtime_error when the shared Vulkan context is
+// unavailable or the device cannot host the pipeline; the caller may fall back to the CPU path.
+void denoiseChromaVulkan(std::vector<float>& rgb, int width, int height,
+    const std::array<float, 3>& whiteBalance, const ChromaNoiseModel& noise);
 
 } // namespace flash::rawpipeline
