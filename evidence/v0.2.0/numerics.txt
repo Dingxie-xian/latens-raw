@@ -1,0 +1,1 @@
+PASS scalar/NEON 3819 FP32 components, 9 nonfinite results classified consistently; signed finite values compared bitwise.

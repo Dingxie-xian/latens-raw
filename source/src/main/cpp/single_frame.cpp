@@ -1,7 +1,6 @@
 #include "single_frame.h"
 
 #include "raw_parallel.h"
-#include "chroma_denoise.h"
 #include "linear_color.h"
 #include "raw_trace.h"
 
@@ -9,15 +8,22 @@ namespace flash::rawpipeline {
 
 SingleDevelopedFrame processSingleFrame(
     const RawPlane& raw, const BayerRaster& raster, const std::array<float, 3>& whiteBalance,
-    const std::array<float, 9>& matrix, float iso, RawDevelopmentBackend backend, bool highlights,
-    SingleFrameTimings& timings
+    const std::array<float, 9>& matrix, const ChromaNoiseModel& noise, RawDevelopmentBackend backend,
+    bool highlights, SingleFrameTimings& timings
 ) {
     auto developed = developSingleRaw(raw, raster, whiteBalance, backend, highlights, timings.development);
     {
         TraceSection trace("Flash chroma denoise");
         const auto started = PipelineClock::now();
-        denoiseChroma(developed.rgb, raster.width, raster.height, iso);
+        denoiseChroma(developed.rgb, raster.width, raster.height, whiteBalance, noise);
         timings.denoiseMs = elapsedMs(started);
+    }
+    {
+        // Lens shading follows denoising so the noise model sees unshaded sensor values.
+        TraceSection trace("Flash lens shading");
+        const auto started = PipelineClock::now();
+        applyRgbShading(developed.rgb, raster, raw.shading);
+        timings.development.shadingMs = elapsedMs(started);
     }
     {
         TraceSection trace("Flash linear color transform");

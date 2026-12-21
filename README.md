@@ -1,86 +1,42 @@
-# RAW Pipeline
+# RAW Pipeline v0.2.0
 
-**A minimal, performance-focused Android Camera2 RAW development library.**
+Android Camera2 单帧 RAW_SENSOR 到场景线性 RGB 的独立 ARM64 库。v0.2.0 优化的是执行方式。处理顺序为逐帧校准、FILCamera 高光重建、RCD、rawr 色度降噪、可选镜头阴影和白平衡／DNG 风格色彩校准。
 
-RAW Pipeline v0.2.0 turns one Camera2 Bayer `RAW_SENSOR` frame into scene-linear, interleaved Float32 RGB for downstream computational photography. It keeps the sensor orientation and preserves negative values and highlight headroom. Its design follows **minimal necessary processing**: a short development path that prepares a high-precision image for later algorithms, rather than a complete camera, editor, or JPEG rendering application.
+- [总报告](REPORT.md) 给出可读的同设备 A/B、主要收益和局限。
+- [验收记录](VALIDATION.md) 给出包校验、AAR 入口、同输入逐位验证和回退依据。
+- [v0.2.0 Android ARM64 AAR](artifacts/rawpipeline-v0.2.0-release.aar) 是发布用文件。原始 v0.1.0 AAR 仍可按历史版本取用。
+- [详细基准与剖析](reports/基准与性能剖析.md) · [单项优化与内存](reports/单项优化与内存.md) · [执行架构与异构可行性](reports/执行架构与异构可行性.md) · [画质与数值验证](reports/画质与数值验证.md)
+- [测试复跑说明](bench/README.md) · [接口与历史原工程说明](source/README.md) · [第三方来源和许可证](source/THIRD_PARTY_LICENSES.md)
 
-[中文说明](README.zh-CN.md) · [Technology and implementation](docs/TECHNOLOGY.md) · [Performance and measurement limits](docs/PERFORMANCE.md) · [Snapshot validation](docs/VALIDATION.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+## 接入
 
-## Single-frame pipeline
-
-```text
-Camera2 RAW_SENSOR + matching per-frame metadata
-  → RAW16 unpack, CFA / geometry, black and white levels, saturation
-  → FILCamera-derived single-frame highlight reconstruction
-  → optional lens shading correction
-  → RCD demosaic
-  → chroma denoise
-  → white balance + color transform
-  → scene-linear RGB Float32, in sensor orientation
-```
-
-The default color transform targets linear sRGB when suitable Camera2 metadata is available; applications can provide an explicit transform. Both highlight reconstruction and lens shading correction can be disabled. Fully clipped information cannot be recovered from a single RAW frame.
-
-The project brings these stages together in a single Android library, with Camera2 metadata handling, device-aware CPU/GPU execution and memory optimizations. The single-frame API runs the path shown above. Additional compatibility interfaces are available in the same library; component attribution and licensing are documented in [third-party notices](THIRD_PARTY_NOTICES.md).
-
-## Performance-oriented execution
-
-- ARM64 CPU path, including FP32 NEON for selected operations and bounded OpenMP parallelism.
-- `AUTO` prefers a Vulkan RAW / highlight / lens-shading front end with CPU RCD and later CPU stages; it falls back to CPU when the automatic GPU path cannot be used. `CPU`, `VULKAN_RAW` and `VULKAN` can also be requested explicitly.
-- Fused RAW calibration and combined color operations, reusable buffers, and direct native-memory access reduce unnecessary work and copies.
-- On three phones, preliminary foreground tests with the same 3840×2880 synthetic RAW measured an `AUTO` warm median of **174–241 ms** in the normal scene. That is processing time, not shutter-to-photo time. Hardware, temperature, image content and route matter; see the [measurement details and test conditions](docs/PERFORMANCE.md).
-
-Supported build target: Android 10 / API 29 or later, `arm64-v8a`, and a Camera2 device exposing a compatible Bayer `RAW_SENSOR` stream. Vulkan is optional for the CPU path. Real-camera capture and output have been tested on Xiaomi 13; synthetic processing and preview have also been exercised on additional phones. Other devices and sensors need validation.
-
-## Use the AAR
-
-The [v0.2.0 AAR](artifacts/rawpipeline-v0.2.0-release.aar) is the original measured ARM64 artifact, SHA-256 `78d695e69f8e2eeba2d6ef6a8b3c44576e2e6ab118d780944cb99cd13f0f9f92`. Add it to the host application's `libs` folder and include it as a local dependency. The host needs the Kotlin standard library.
+Android 10 及以上，ARM64，Camera2 蓝本为 Bayer RAW_SENSOR。由 `RawSingleCapture` 配对 RAW 与拍摄元数据，或由宿主提供同帧 `RawSensorFrame` 和 `CameraCharacteristics`。采集回调中保持 Camera2 `Image` 打开，直至同步 `RawPipeline.process(...)` 返回。
 
 ```kotlin
-dependencies {
-    implementation(files("libs/rawpipeline-v0.2.0-release.aar"))
+val options = SingleRawOptions()
+RawPipeline.process(capture, options).use { image ->
+    val row = java.nio.FloatBuffer.allocate(image.width * 3)
+    image.copyRowsTo(row, firstRow = 0, rowCount = 1)
+    // Use image.workingColorSpace and the raw geometry for downstream processing.
 }
 ```
 
-Create `RawSingleCapture` for the camera's `CameraCharacteristics` and RAW size, include its `surface` in the Camera2 session, and supply a settled preview capture result. Perform processing on a worker executor:
+`LinearRgbImage` 独立持有原生内存，使用完关闭。输出为传感器方向的交错 Float32 RGB。默认用 CameraCharacteristics 的 DNG 风格颜色标定配合本帧 as-shot neutral 解析出线性 sRGB，相机不提供标定或 neutral 时回退到 Camera2 白平衡和色彩矩阵（`SingleRawOptions(colorTransformSource = ColorTransformSource.CAMERA2_HAL)` 可强制走 Camera2 路线做 A/B）；也可传入显式 `CameraColorTransform`。为下游保留负值和超过 1.0 的线性值。`copyRowsTo` 会向调用方的缓冲复制指定行。宿主不需要整图时可以按行读取。
 
-```kotlin
-import app.flash.rawpipeline.RawPipeline
-import app.flash.rawpipeline.RawSingleCapture
-import app.flash.rawpipeline.SingleRawOptions
-import java.nio.FloatBuffer
+`AUTO` 在支持的设备上用 Vulkan 完成 RAW 前处理与 FIL 高光重建，由 CPU 执行 RCD、rawr 色度降噪、RGB 域镜头阴影和色彩变换。色度降噪由 `SENSOR_NOISE_PROFILE` 驱动，相机未报告噪声曲线时跳过。`CPU`、`VULKAN_RAW`、`VULKAN` 仍是显式可选路线，实际结果从 `developmentBackend` 查询。`highlightReconstruction` 和 `lensShadingCorrection` 可各自关闭。`SingleRawTimings.prepareMs` 在 S1/S2 融合边界计时。GPU 路线的着色器用 GPU 时间戳，`transferMs` 包含主机侧准备与读回开销。供核验的细分栅栏、内存分配和 S0/S8 轨迹在测试目录。
 
-val rawCapture = RawSingleCapture(characteristics, rawSize)
-// Include rawCapture.surface when creating session, then use a settled previewResult.
-rawCapture.capture(session, previewResult, workerExecutor) { result ->
-    result.mapCatching { captured ->
-        RawPipeline.process(captured, SingleRawOptions()).use { image ->
-            val firstRow = FloatBuffer.allocate(image.width * 3)
-            image.copyRowsTo(firstRow, firstRow = 0, rowCount = 1)
-            firstRow.flip()
-            consumeLinearRgb(firstRow, image.width, image.workingColorSpace)
-        }
-    }.onFailure { error -> reportCaptureError(error) }
-}
+## 构建
+
+已验证 JDK 21、Android SDK 36、NDK 28.2.13676358、CMake 3.22.1。在 `source` 设置 Android SDK，执行以下命令。
+
+```powershell
+.\gradlew.bat assembleRelease
 ```
 
-`characteristics`, `rawSize`, `session`, `previewResult`, `workerExecutor`, `consumeLinearRgb` and `reportCaptureError` belong to the host app. Process or copy the captured RAW before the capture callback returns; the camera `Image` is then released automatically. Close each `LinearRgbImage` after use. `copyRowsTo` copies the requested rows; the host must manage its own output buffer.
+输出 `source/build/outputs/aar/rawpipeline-release.aar`。发布 AAR 使用一个 NDK 静态 OpenMP 运行时，单帧 4 路上限，小于 65,536 个像素或在已有 OpenMP 并行区内调用时使用 1 路。需要在已有 OpenMP 运行时的宿主试验时，可从同一份代码构建串行版。
 
-## Build from source
-
-Requirements: JDK 17 or 21, Android SDK platform 36, Android NDK `28.2.13676358`, CMake `3.22.1`, and Gradle 8.13 through the supplied wrapper. Set `ANDROID_HOME` or configure a local Android SDK path. The first build may download Gradle and Maven dependencies.
-
-```sh
-cd source
-./gradlew assembleRelease
+```powershell
+.\gradlew.bat assembleRelease -PrawPipelineOpenMp=OFF
 ```
 
-On Windows use `gradlew.bat assembleRelease`. The output is `source/build/outputs/aar/rawpipeline-release.aar`. To build without OpenMP, use `./gradlew assembleRelease -PrawPipelineOpenMp=OFF`. A rebuilt binary can differ from the measured AAR; do not assume a matching hash without verifying it.
-
-The `source/` implementation and build inputs preserve the v0.2.0 snapshot used for the measured artifact. Its public-facing documentation and supplemental license notices were updated for distribution; `SOURCE_MANIFEST.json` records the corresponding source files in each snapshot. The [validation notes](docs/VALIDATION.md) explain its relationship to the original local snapshot.
-
-## License and attribution
-
-Original project contributions in this published snapshot are offered under **AGPL-3.0-only**, except where a file identifies an existing component or another applicable license. The full AGPL text is in [LICENSE](LICENSE). The combined AAR also includes GPL-3.0-only and GPL-3.0-or-later components, plus other third-party material under their own terms. The GPLv3 and AGPLv3 components are combined under section 13 of those licenses; the original licenses of those parts remain in force. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and the retained source headers before redistribution.
-
-The source code, build scripts and license notices for the published AAR are in this repository. Distributing a modified application or binary that incorporates this library may trigger corresponding-source and other copyleft obligations. Network interaction with a modified AGPL-covered program can trigger additional source-offer obligations. Review the actual licenses and the way your application combines the code.
+原生实验可用 `-PrawPipelineMaxWorkers=1` 至 `6` 设定构建上限。线程数取运行环境允许的更小值。这个设置不改 Android 调用签名。根目录 Git 标签 `v0.1.0` 指向可回退版本，项目主应用的 RAW 版本按自己的接入约定选择。

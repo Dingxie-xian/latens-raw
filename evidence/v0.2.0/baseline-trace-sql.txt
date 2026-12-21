@@ -1,0 +1,28 @@
+Trace loaded: 1.15 MB in 0.25s (4.6 MB/s)
+Query executed in 36 ms
+"name","n","wall_median_ms","wall_p90_ms","process_cpu_median_ms","caller_offcpu_median_ms"
+"FIL Vulkan readback",20,0.002000,0.003000,0.007000,0.000000
+"FIL Vulkan submit/wait",20,74.010000,74.496000,223.595000,72.276000
+"FIL Vulkan upload/setup",20,1.721000,2.003000,6.885000,0.000000
+"Flash CPU RCD",20,124.684000,141.707000,497.196000,0.000000
+"Flash FIL Vulkan develop",20,200.524000,217.829000,728.795000,72.276000
+"Flash chroma denoise",20,122.171000,123.965000,488.682000,0.000000
+"Flash linear color transform",20,8.577000,10.280000,34.309000,0.000000
+
+"process","thread","tid","cpu","running_ms","slices"
+"/data/local/tmp/flash_raw_v020/baseline","baseline",30378,5,7730.489000,11
+"/data/local/tmp/flash_raw_v020/baseline","baseline",30377,3,7729.565000,15
+"/data/local/tmp/flash_raw_v020/baseline","baseline",30379,7,7517.835000,6
+"/data/local/tmp/flash_raw_v020/baseline","baseline",30374,4,5335.158000,1233
+"/data/local/tmp/flash_raw_v020/baseline","baseline",30374,7,309.756000,11
+"/data/local/tmp/flash_raw_v020/baseline","baseline",30379,4,212.684000,4
+"/data/local/tmp/flash_raw_v020/baseline","baseline",30374,5,191.863000,146
+"/data/local/tmp/flash_raw_v020/baseline","baseline",30374,3,51.156000,67
+"/data/local/tmp/flash_raw_v020/baseline","baseline",30377,7,0.059000,1
+"/data/local/tmp/flash_raw_v020/baseline","baseline",30379,3,0.044000,1
+"/data/local/tmp/flash_raw_v020/baseline","baseline",30377,5,0.038000,1
+"/data/local/tmp/flash_raw_v020/baseline","baseline",30378,7,0.033000,1
+
+"name","min","max","samples"
+"cpufreq",556800.000000,2592000.000000,236
+"gpufreq",550000.000000,550000.000000,20

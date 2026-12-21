@@ -1,0 +1,17 @@
+# RawLens colour calibration port
+
+Upstream: [matthew777777/RawLens](https://github.com/matthew777777/RawLens) at commit
+`42b61383831a2b23030ce03b7e44e66fdfad8650` (GPL-3.0-or-later; license text in `LICENSE.txt`).
+
+Ported files (Kotlin, in `src/main/java/app/flash/rawpipeline/`):
+
+- `SceneLinearColorResolver.kt` from `SceneLinearColorProcessor.kt`: the DNG 1.7.1 chapter 6
+  dual-illuminant resolution (`AsShotNeutral` / Camera2 WB gains, CameraCalibration1/2,
+  ColorMatrix1/2, ForwardMatrix1/2, ReferenceIlluminant1/2, the PhotonCamera-derived
+  interpolation iteration and the Bradford fallback). Changes: all matrices are row-major,
+  the working space is linear sRGB (D65) instead of ACEScg, the pre-transform highlight
+  neutralisation used by RawLens' display shader is not included, and the resolver returns
+  `null` instead of a unity fallback so this module can fall back to the Camera2 as-shot matrix.
+- `CameraColorRepair.kt`: placeholder ForwardMatrix repair from ColorMatrix and sibling-camera
+  borrowing for the same sensor (rawr-derived in RawLens). Changes: matrices are row-major,
+  the `CameraManager` comes from `RawPipeline.cameraManager`, and the helper is internal.

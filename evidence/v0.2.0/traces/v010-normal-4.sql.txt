@@ -1,0 +1,29 @@
+Trace loaded: 1.28 MB in 0.22s (5.7 MB/s)
+Query executed in 44 ms
+"name","n","wall_median_ms","wall_p90_ms","process_cpu_median_ms","caller_offcpu_median_ms"
+"FIL Vulkan readback",12,70.022000,73.326000,69.906000,0.077000
+"FIL Vulkan submit/wait",12,246.740000,247.553000,415.363000,245.072000
+"FIL Vulkan upload/setup",12,1.837000,2.750000,7.348000,0.000000
+"Flash FIL Vulkan develop",12,318.326000,321.945000,492.322000,245.193000
+"Flash chroma denoise",12,132.682000,141.670000,500.075000,0.000000
+"Flash linear color transform",12,8.192000,9.974000,32.768000,0.000000
+"RAW audit GPU RAW flush",12,0.001000,0.002000,0.006000,0.000000
+"RAW audit GPU RAW host copy",12,1.794000,2.705000,7.176000,0.000000
+"RAW audit GPU RGB invalidate and copy",12,70.013000,73.314000,69.897000,0.077000
+"RAW audit S5 GPU RGB allocation",1,51.172000,51.172000,38.226000,12.945000
+"RAW audit S6 allocation",72,1.126000,5.477000,1.126000,0.000000
+"RAW audit S6 build grid and filter scales",12,40.623000,49.762000,131.852000,0.000000
+"RAW audit S8 GPU output reservation",12,0.158000,0.177000,0.158000,0.000000
+"RAW audit Vulkan FIL initialization",1,0.110000,0.110000,0.110000,0.000000
+"RAW audit Vulkan context initialization",1,32.041000,32.041000,19.271000,12.769000
+"RAW audit Vulkan fence wait",12,237.650000,238.137000,386.624000,237.574000
+"RAW audit Vulkan queue submit",12,9.082000,9.557000,28.556000,7.482000
+"RAW audit Vulkan scratch allocation",1,41.894000,41.894000,29.505000,12.389000
+"RAW audit Vulkan shader setup",12,0.001000,0.002000,0.005000,0.000000
+"RAW audit replay",12,460.465000,473.331000,1012.607000,245.200000
+
+"process","thread","tid","cpu","running_ms","slices"
+
+"name","min","max","samples"
+"cpufreq",556800.000000,2592000.000000,1000
+"gpufreq",550000.000000,550000.000000,12

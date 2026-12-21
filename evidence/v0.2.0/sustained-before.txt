@@ -1,0 +1,2 @@
+  temperature: 299
+Thermal Status: 0

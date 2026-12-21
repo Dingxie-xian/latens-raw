@@ -1,0 +1,1 @@
+RAW input: crop CFA, odd extent, per-site black, two whites/strides, clipping and bounds passed.

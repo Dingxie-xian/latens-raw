@@ -364,7 +364,7 @@ public:
             }
             fil_->record(command_, timestamps_);
             if (gpuRcd) {
-                rcd_->record(command_, raster, filRgb_->view(), 1.0f / calibration.shadingHeadroom, true);
+                rcd_->record(command_, raster, filRgb_->view(), 1.0f, true);
             }
             if (timestamps_) vkCmdWriteTimestamp(command_, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, timestamps_, 4);
             computeBarrier(command_, VK_PIPELINE_STAGE_HOST_BIT, VK_ACCESS_HOST_READ_BIT);
@@ -391,7 +391,7 @@ public:
         {
             const TraceSection trace("FIL Vulkan readback");
             const auto started = PipelineClock::now();
-            result = fil_->readReport(calibration.shadingHeadroom);
+            result = fil_->readReport();
             if (gpuRcd) {
                 result.samples = filRgb_->read();
             } else {

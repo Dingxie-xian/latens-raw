@@ -1,0 +1,16 @@
+{
+  "device": "2211133C",
+  "android": "16",
+  "soc": "SM8550",
+  "fixtures": {},
+  "builds": {
+    "neon": "3ddbe7f76bc8c39385201e32dc9b18122c07d9ef096d42027781c5252d1418b7",
+    "ring": "7a74f13751fa0ee963f4e8f09a590242d098b3195ef70649bde10c629a276af8",
+    "memory": "ce06dac0824d5b3f98132d2f373246a1ea8963c1f9652cb4dae9b6a25a299c89"
+  },
+  "blocks": 2,
+  "runsPerBlock": 10,
+  "discardPerBlock": 2,
+  "waitPolicy": null,
+  "temperatures": []
+}

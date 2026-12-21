@@ -1,0 +1,26 @@
+{
+  "device": "2211133C",
+  "android": "16",
+  "soc": "SM8550",
+  "fixtures": {},
+  "builds": {
+    "v010": "12805e512294771feb9ed8137c93b2dd4bbfde2902e66889432297013c1d46c8",
+    "v020": "489d6b36f9e9b485647dbfc3d93c352250e8daf9dbe37aafc22d7146e82eddaa"
+  },
+  "blocks": 1,
+  "runsPerBlock": 30,
+  "discardPerBlock": 2,
+  "waitPolicy": "PASSIVE",
+  "restMs": 0,
+  "temperatures": [
+    {
+      "scene": "normal",
+      "backend": 1,
+      "block": 0,
+      "batteryC": 30.6,
+      "thermalStatus": 0
+    }
+  ],
+  "highlights": true,
+  "lensShading": true
+}

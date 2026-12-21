@@ -1,6 +1,7 @@
 package app.flash.rawpipeline
 
 import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CaptureResult
 import android.hardware.camera2.TotalCaptureResult
 import android.media.Image
@@ -48,6 +49,31 @@ class CameraColorTransform(
                 FloatArray(9) { i -> matrix.getElement(i % 3, i / 3).toFloat() },
             )
         }
+
+        /**
+         * DNG-style camera calibration from the static CameraCharacteristics colour tags
+         * (SENSOR_COLOR_TRANSFORM1/2, SENSOR_FORWARD_MATRIX1/2, SENSOR_CALIBRATION_TRANSFORM1/2,
+         * SENSOR_REFERENCE_ILLUMINANT1/2) with this frame's SENSOR_NEUTRAL_COLOR_POINT (or Camera2
+         * WB gains), following RawLens SceneLinearColorProcessor. The output is linear sRGB.
+         * Returns null when the camera does not publish usable calibration; callers fall back
+         * to [fromCamera2].
+         */
+        fun fromDng(characteristics: CameraCharacteristics, reference: CaptureResult): CameraColorTransform? {
+            val static = CameraColorRepair.of(characteristics)
+            val neutral = reference.get(CaptureResult.SENSOR_NEUTRAL_COLOR_POINT)?.let { values ->
+                DoubleArray(values.size) { values[it].toDouble() }
+            }
+            val gains = reference.get(CaptureResult.COLOR_CORRECTION_GAINS)?.let {
+                floatArrayOf(it.red, it.greenEven, it.greenOdd, it.blue)
+            }
+            val resolved = SceneLinearColorResolver.resolve(static, neutral, gains) ?: return null
+            val whiteBalance = FloatArray(3) { resolved.whiteBalance[it].toFloat() }
+            val cameraToWorking = FloatArray(9) { resolved.cameraToWorking[it].toFloat() }
+            if (whiteBalance.any { !it.isFinite() || it <= 0f } || cameraToWorking.any { !it.isFinite() }) {
+                return null
+            }
+            return CameraColorTransform("Linear sRGB", whiteBalance, cameraToWorking)
+        }
     }
 }
 
@@ -69,6 +95,13 @@ enum class RawDemosaic(internal val nativeCode: Int) {
     RCD(1),
 }
 
+enum class ColorTransformSource {
+    /** DNG-style calibration from CameraCharacteristics; falls back to CAMERA2_HAL when unavailable. */
+    DNG_CALIBRATION,
+    /** Camera2 CaptureResult COLOR_CORRECTION_GAINS + COLOR_CORRECTION_TRANSFORM (as-shot HAL matrices). */
+    CAMERA2_HAL,
+}
+
 data class RawPipelineOptions(
     val lensShadingCorrection: Boolean = true,
     /** Defaults to the reference frame's Camera2 white balance and linear sRGB matrix. */
@@ -77,6 +110,7 @@ data class RawPipelineOptions(
     val demosaic: RawDemosaic = if (developmentBackend == RawDevelopmentBackend.VULKAN_AMAZE) {
         RawDemosaic.AMAZE
     } else RawDemosaic.RCD,
+    val colorTransformSource: ColorTransformSource = ColorTransformSource.DNG_CALIBRATION,
 )
 
 data class SingleRawOptions(
@@ -85,6 +119,7 @@ data class SingleRawOptions(
     val colorTransform: CameraColorTransform? = null,
     val developmentBackend: RawDevelopmentBackend = RawDevelopmentBackend.AUTO,
     val highlightReconstruction: Boolean = true,
+    val colorTransformSource: ColorTransformSource = ColorTransformSource.DNG_CALIBRATION,
 ) {
     init {
         require(developmentBackend != RawDevelopmentBackend.VULKAN_AMAZE) {
@@ -192,6 +227,14 @@ object RawPipeline {
     const val HIGHLIGHT_EV = -0.7
     internal const val EV_TOLERANCE = 0.12
 
+    /**
+     * Optional CameraManager. When set, DNG-style colour calibration can borrow the static
+     * colour matrices from a sibling camera with the same sensor if this camera publishes
+     * placeholder ForwardMatrix values.
+     */
+    @Volatile
+    var cameraManager: CameraManager? = null
+
     /** Develop one captured RAW while its Image is still borrowed by the capture callback. */
     fun process(capture: CapturedRawSingle, options: SingleRawOptions = SingleRawOptions()): LinearRgbImage =
         process(capture.frame, capture.characteristics, options)
@@ -208,13 +251,16 @@ object RawPipeline {
             val geometry = input.geometry
             requireRgbSize(geometry)
             val cfa = geometry.cropCfa()
-            val color = options.colorTransform ?: CameraColorTransform.fromCamera2(frame.result)
+            val color = options.colorTransform ?: resolveColorTransform(
+                frame.result, characteristics, options.colorTransformSource
+            )
+            val noise = input.greenNoiseModel()
             val summary = IntArray(2)
             val timings = DoubleArray(8)
             val handle = NativePipeline.processSingle(
                 input, geometry.nativeBounds(), cfa, geometry.shadingChannels(cfa), color.whiteBalance,
-                color.combinedMatrix, options.developmentBackend.nativeCode, options.highlightReconstruction,
-                summary, timings,
+                color.combinedMatrix, noise?.first ?: 0f, noise?.second ?: 0f,
+                options.developmentBackend.nativeCode, options.highlightReconstruction, summary, timings,
             )
             check(handle != 0L) { "The native single RAW pipeline returned no output." }
             try {
@@ -304,7 +350,11 @@ object RawPipeline {
         val inputs = readPair(first, second, characteristics, lensShadingCorrection, withBurstMetadata = true)
         val shortIndex = if (inputs[0].exposureTimeNs < inputs[1].exposureTimeNs) 0 else 1
         val reference = inputs[shortIndex]
-        val color = colorTransform ?: CameraColorTransform.fromCamera2(if (shortIndex == 0) first.result else second.result)
+        val color = colorTransform ?: resolveColorTransform(
+            if (shortIndex == 0) first.result else second.result, characteristics,
+            ColorTransformSource.DNG_CALIBRATION,
+        )
+        val noise = reference.greenNoiseModel()
         val geometry = reference.geometry
         requireRgbSize(geometry)
         val (bayer, mergeReport) = mergeInputPlanes(inputs, options)
@@ -312,7 +362,8 @@ object RawPipeline {
             val timings = DoubleArray(2)
             val rgb = NativePipeline.developBayer(
                 bayer, geometry.nativeBounds(), geometry.shadingChannels(geometry.cropCfa()),
-                reference.shadingGains, reference.shadingColumns, reference.shadingRows, color.combinedMatrix, timings,
+                reference.shadingGains, reference.shadingColumns, reference.shadingRows,
+                color.whiteBalance, color.combinedMatrix, noise?.first ?: 0f, noise?.second ?: 0f, timings,
             )
             check(rgb != 0L) { "The native RCD path returned no output." }
             try {
@@ -358,12 +409,16 @@ object RawPipeline {
         val geometry = base.geometry
         requireRgbSize(geometry)
         val cfa = geometry.cropCfa()
-        val color = options.colorTransform ?: CameraColorTransform.fromCamera2(reference.result)
+        val color = options.colorTransform ?: resolveColorTransform(
+            reference.result, characteristics, options.colorTransformSource
+        )
+        val noise = base.greenNoiseModel()
         val saturatedPhotosites = IntArray(2)
         val processingResult = IntArray(2)
         val handle = NativePipeline.process(
             inputs, geometry.nativeBounds(), cfa, geometry.shadingChannels(cfa),
-            color.combinedMatrix, options.developmentBackend.nativeCode, options.demosaic.nativeCode,
+            color.whiteBalance, color.combinedMatrix, noise?.first ?: 0f, noise?.second ?: 0f,
+            options.developmentBackend.nativeCode, options.demosaic.nativeCode,
             saturatedPhotosites, processingResult,
         )
         check(handle != 0L) { "The native RAW pipeline returned no output." }
@@ -444,7 +499,15 @@ object RawPipeline {
         }
     }
 
-    private fun RawSensorGeometry.cropCfa() = IntArray(4) { bayerPattern.colorAt(sensorSite(it)) }
+    private fun resolveColorTransform(
+        result: CaptureResult,
+        characteristics: CameraCharacteristics,
+        source: ColorTransformSource,
+    ): CameraColorTransform = when (source) {
+        ColorTransformSource.DNG_CALIBRATION ->
+            CameraColorTransform.fromDng(characteristics, result) ?: CameraColorTransform.fromCamera2(result)
+        ColorTransformSource.CAMERA2_HAL -> CameraColorTransform.fromCamera2(result)
+    }
 
     private fun RawSensorGeometry.shadingChannels(cfa: IntArray) = IntArray(4) { cropSite ->
         when (cfa[cropSite]) {
@@ -484,6 +547,8 @@ internal object NativePipeline {
         shadingChannels: IntArray,
         whiteBalance: FloatArray,
         colorMatrix: FloatArray,
+        noiseA: Float,
+        noiseB: Float,
         backend: Int,
         highlights: Boolean,
         summary: IntArray,
@@ -495,7 +560,10 @@ internal object NativePipeline {
         bounds: IntArray,
         cfa: IntArray,
         shadingChannels: IntArray,
+        whiteBalance: FloatArray,
         colorMatrix: FloatArray,
+        noiseA: Float,
+        noiseB: Float,
         backend: Int,
         demosaic: Int,
         saturatedPhotosites: IntArray,
@@ -512,6 +580,7 @@ internal object NativePipeline {
     external fun releaseBayer(handle: Long)
     external fun developBayer(
         handle: Long, bounds: IntArray, shadingChannels: IntArray, shadingGains: FloatArray,
-        gridColumns: Int, gridRows: Int, colorMatrix: FloatArray, stageMs: DoubleArray,
+        gridColumns: Int, gridRows: Int, whiteBalance: FloatArray, colorMatrix: FloatArray,
+        noiseA: Float, noiseB: Float, stageMs: DoubleArray,
     ): Long
 }

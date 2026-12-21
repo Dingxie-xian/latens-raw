@@ -1,0 +1,17 @@
+> Task :mergeDebugAndroidTestNativeLibs
+> Task :stripDebugAndroidTestDebugSymbols
+> Task :packageDebugAndroidTest
+> Task :createDebugAndroidTestApkListingFileRedirect UP-TO-DATE
+> Task :assembleDebugAndroidTest
+> Task :lintAnalyzeReleaseUnitTest
+
+> Task :lintReportRelease
+Wrote HTML report to file:///E:/flash/raw-pipeline-single-frame-v0.2.0/source/build/reports/lint-results-release.html
+
+> Task :lintRelease
+
+BUILD SUCCESSFUL in 11s
+91 actionable tasks: 18 executed, 73 up-to-date
+   https://developer.android.com/ndk/guides/abis
+
+0 errors, 1 warning

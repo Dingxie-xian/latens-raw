@@ -1,0 +1,3 @@
+scene,run,request,backend,iso,saturated,prepare_ms,highlight_ms,lsc_ms,rcd_ms,transfer_ms,denoise_ms,color_ms,wall_ms,cpu_ms,rss_hwm_kib
+extreme,0,0,0,640,2567283,9.348333000,95.222761000,9.536719000,128.435312000,0.000000000,60.761927000,7.753541000,317.440781000,1254.347507000,275664
+RGB samples=37748736 negative=272 aboveOne=13835420 nonfinite=0 min=-0.128503 max=8.27982

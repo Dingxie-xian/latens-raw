@@ -1,0 +1,5 @@
+FIL_OFF odd_crop_stride values=4189 max=0.000000060 mean=0.000000009 above_1e-5=0 above_one=0
+FIL_CPU_GPU odd_crop_stride values=4189 max=0.000000119 mean=0.000000015 above_1e-5=0 above_one=1
+FIL_ON_OFF odd_crop_stride values=4189 max=0.518620491 mean=0.000123811 above_1e-5=1 above_one=1
+RGB odd_crop_stride backend=1 values=12567 max=0.000002384 mean=0.000000058 above_1e-5=0 above_one=5811
+RGB odd_crop_stride backend=4 values=12567 max=0.000003934 mean=0.000000084 above_1e-5=0 above_one=5811

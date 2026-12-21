@@ -1,0 +1,36 @@
+{
+  "first": {
+    "run": "0",
+    "requested": "AUTO",
+    "backend": "VULKAN_RAW",
+    "size": "4096x3072",
+    "capture_ms": "211.6797",
+    "worker_ms": "0.6160",
+    "process_ms": "385.8617",
+    "total_ms": "598.1575",
+    "iso": "1282",
+    "exposure_ms": "20.0000",
+    "saturated": "8855",
+    "shading": "APPLIED",
+    "prepare_ms": "7.4981",
+    "highlight_ms": "19.9585",
+    "lsc_ms": "24.3884",
+    "rcd_ms": "123.6830",
+    "transfer_ms": "97.9049",
+    "denoise_ms": "67.5393",
+    "color_ms": "7.4289",
+    "native_ms": "375.4418"
+  },
+  "steadyMedians": {
+    "capture_ms": 223.5248,
+    "process_ms": 248.2307,
+    "native_ms": 247.5196,
+    "total_ms": 472.4315,
+    "denoise_ms": 55.3908
+  },
+  "warmCount": 7,
+  "requested": "AUTO",
+  "actual": [
+    "VULKAN_RAW"
+  ]
+}

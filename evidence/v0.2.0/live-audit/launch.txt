@@ -1,0 +1,7 @@
+Starting: Intent { cmp=app.flash.rawv020.probe/app.flash.filprobe.ProbeActivity (has extras) }
+Status: ok
+LaunchState: COLD
+Activity: app.flash.rawv020.probe/app.flash.filprobe.ProbeActivity
+TotalTime: 370
+WaitTime: 376
+Complete

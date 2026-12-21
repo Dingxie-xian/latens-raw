@@ -94,6 +94,9 @@ struct SingleDevelopedFrame {
 
 RawCalibration validateRawPlane(const RawPlane& raw, const BayerRaster& raster);
 ShadingAxisSample shadingSample(int pixel, int activeSize, int mapSize);
+// Single-frame path: lens-shading gains are applied to demosaiced camera RGB after denoising
+// (R = channel 0, B = channel 3, G = mean of the two green channels).
+void applyRgbShading(std::vector<float>& rgb, const BayerRaster& raster, const ShadingGrid& grid);
 std::vector<float> demosaicCpu(
     RawDemosaic demosaic, const float* mosaic, const BayerRaster& raster, float shadingHeadroom
 );

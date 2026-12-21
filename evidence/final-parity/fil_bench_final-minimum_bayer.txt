@@ -1,0 +1,5 @@
+FIL_OFF minimum_bayer values=4 max=0.000000000 mean=0.000000000 above_1e-5=0 above_one=1
+FIL_CPU_GPU minimum_bayer values=4 max=0.000000060 mean=0.000000015 above_1e-5=0 above_one=1
+FIL_ON_OFF minimum_bayer values=4 max=0.000000060 mean=0.000000015 above_1e-5=0 above_one=1
+RGB minimum_bayer backend=1 values=12 max=0.000000119 mean=0.000000020 above_1e-5=0 above_one=8
+RGB minimum_bayer backend=4 values=12 max=0.000000119 mean=0.000000020 above_1e-5=0 above_one=8

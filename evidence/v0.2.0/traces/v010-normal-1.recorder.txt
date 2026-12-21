@@ -1,0 +1,106 @@
+--------- beginning of main
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 63 KB, chunk num: 2
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 63 KB, chunk num: 2
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 1 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:4929 Commit data finished. Producer: perfetto.traced_probes, BufferID: 38, total size: 31 KB, chunk num: 1
+I/perfetto( 3437): ng_service_impl.cc:4934 Time cost: 0 ms
+I/perfetto( 3437): ng_service_impl.cc:2226 FlushAndDisableTracing(38) done, success=1
+I/perfetto( 3433):  probes_producer.cc:481 Producer stop (id=92)
+I/perfetto( 3433):    ftrace_procfs.cc:524 disabled ftrace in /sys/kernel/tracing/
+I/perfetto( 3433):    ftrace_procfs.cc:524 disabled ftrace in /sys/kernel/tracing/
+I/perfetto( 3433):  probes_producer.cc:481 Producer stop (id=93)
+I/perfetto( 3433):  probes_producer.cc:481 Producer stop (id=94)
+E/perfetto( 3437): ng_service_impl.cc:3813 Unable to read ro.boot.hardware.revision
+E/perfetto( 3437): ng_service_impl.cc:3820 Unable to read ro.boot.hardware.ufs
+E/perfetto( 3437): ng_service_impl.cc:3827 Unable to read ro.boot.hardware.ddr
+I/perfetto(19858):    perfetto_cmd.cc:1312 Wrote 1461706 bytes into /data/misc/perfetto-traces/2026-11-29_22-33-282c31.pftrace
+I/perfetto( 3437): ng_service_impl.cc:2825 Tracing session 38 ended, total sessions:0
+/data/misc/perfetto-traces/2026-11-29_22-33-282c31.pftrace: 1 file pulled, 0 skipped. 22.7 MB/s (1461706 bytes in 0.061s)
+Running perfetto --background --txt -o /data/misc/perfetto-traces/2026-11-29_22-33-282c31.pftrace -t 13s -b 24mb --app '*' sched freq idle gfx
+[30m[44mTrace started. Press CTRL+C to stop[0m
+[0m
+[0m
+[1mPulling into evidence\v0.2.0\traces\v010-normal-1.pftrace[0m

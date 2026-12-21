@@ -1,0 +1,226 @@
+Cmdline: /system/bin/simpleperf record -e cpu-clock -f 800 --call-graph dwarf,8192 -o /data/local/tmp/flash_raw_v020/baseline.data -- /data/local/tmp/flash_raw_v020/baseline /data/local/tmp/flash_raw_v020/normal 18 1
+Arch: arm64
+Event: cpu-clock (type 1, config 0)
+Samples: 20751
+Event count: 25938750000
+
+Overhead  Shared Object                                   Symbol
+20.80%    /data/local/tmp/flash_raw_v020/baseline         librtprocess::rcd_demosaic_normalized(int, int, float const*, float*, unsigned int const (*) [2], float) (.omp_outlined)
+20.37%    /data/local/tmp/flash_raw_v020/baseline         kmp_flag_64<false, true>::wait(kmp_info*, int)
+15.87%    [kernel.kallsyms]                               __schedule
+15.05%    /data/local/tmp/flash_raw_v020/baseline         flash::rawpipeline::ChromaDenoise::apply(int, int, float, flash::rawpipeline::Chroma) const
+6.07%     /data/local/tmp/flash_raw_v020/baseline         flash::rawpipeline::denoiseChroma(std::__ndk1::vector<float, std::__ndk1::allocator<float>>&, int, int, float) (.omp_outlined)
+3.68%     /data/local/tmp/flash_raw_v020/baseline         kmp_flag_native<unsigned long long, (flag_type)1, true>::notdone_check()
+3.59%     /data/local/tmp/flash_raw_v020/baseline         flash::rawpipeline::ChromaDenoise::filterScale(int, std::__ndk1::vector<flash::rawpipeline::Chroma, std::__ndk1::allocator<flash::rawpipeline::Chroma>> const&, std::__ndk1::vector<flash::rawpipeline::Chroma, std::__ndk1::allocator<flash::rawpipeline::Chroma>>&) const (.omp_outlined)
+2.21%     /data/local/tmp/flash_raw_v020/baseline         flash::rawpipeline::processSingleFrame(flash::rawpipeline::RawPlane const&, flash::rawpipeline::BayerRaster const&, std::__ndk1::array<float, 3ul> const&, std::__ndk1::array<float, 9ul> const&, float, flash::rawpipeline::RawDevelopmentBackend, bool, flash::rawpipeline::SingleFrameTimings&) (.omp_outlined)
+1.50%     [kernel.kallsyms]                               el0_svc_common
+1.34%     /data/local/tmp/flash_raw_v020/baseline         flash::rawpipeline::ChromaDenoise::ChromaDenoise(std::__ndk1::vector<float, std::__ndk1::allocator<float>> const&, int, int, float) (.omp_outlined)
+0.81%     [kernel.kallsyms]                               __pi_clear_page
+0.78%     [kernel.kallsyms]                               rmqueue_pcplist
+0.69%     [kernel.kallsyms]                               do_sched_yield
+0.66%     [vdso]                                          __kernel_gettimeofday
+0.62%     [kernel.kallsyms]                               __pte_map_lock
+0.60%     /data/local/tmp/flash_raw_v020/baseline         flash::rawpipeline::ChromaDenoise::ChromaDenoise(std::__ndk1::vector<float, std::__ndk1::allocator<float>> const&, int, int, float) (.omp_outlined.2)
+0.52%     [kernel.kallsyms]                               free_unref_page_list
+0.51%     [kernel.kallsyms]                               zap_pte_range
+0.46%     /apex/com.android.runtime/lib64/bionic/libc.so  __memset_aarch64
+0.44%     [kernel.kallsyms]                               local_daif_restore
+0.27%     [kernel.kallsyms]                               do_page_fault
+0.17%     [kernel.kallsyms]                               __pagevec_lru_add
+0.16%     /data/local/tmp/flash_raw_v020/baseline         librtprocess::(anonymous namespace)::interpolateBorderSpan(float const*, float*, int, int, unsigned int const (*) [2], int, int, int)
+0.14%     [kernel.kallsyms]                               release_pages
+0.12%     /apex/com.android.runtime/lib64/bionic/libc.so  __memcpy_aarch64_simd
+0.11%     /data/local/tmp/flash_raw_v020/baseline         __kmp_yield
+0.11%     [kernel.kallsyms]                               percpu_ref_put_many.16248
+0.10%     /data/local/tmp/flash_raw_v020/baseline         @plt
+0.09%     /apex/com.android.runtime/bin/linker64          [linker]elf64_sym const* soinfo_do_lookup_impl<false>(char const*, version_info const*, soinfo**, SymbolLookupList const&) (.__uniq.331521225453620004837736674378903349473.llvm.8923332357173740265)
+0.07%     [kernel.kallsyms]                               charge_memcg
+0.06%     [kernel.kallsyms]                               get_vma
+0.06%     [kernel.kallsyms]                               uncharge_page
+0.06%     /data/local/tmp/flash_raw_v020/baseline         __kmp_now_nsec
+0.06%     [kernel.kallsyms]                               do_handle_mm_fault
+0.06%     [kernel.kallsyms]                               get_mem_cgroup_from_mm
+0.05%     [kernel.kallsyms]                               invoke_syscall
+0.05%     [kernel.kallsyms]                               try_charge_memcg
+0.04%     /apex/com.android.runtime/lib64/bionic/libc.so  gettimeofday
+0.04%     [kernel.kallsyms]                               clk_core_enable_lock
+0.04%     [kernel.kallsyms]                               get_page_from_freelist
+0.04%     [kernel.kallsyms]                               __handle_mm_fault
+0.03%     [kernel.kallsyms]                               __cgroup_throttle_swaprate
+0.03%     [kernel.kallsyms]                               __pi_dcache_clean_poc
+0.03%     [kernel.kallsyms]                               kernel_init_free_pages
+0.03%     [kernel.kallsyms]                               page_remove_rmap
+0.03%     [kernel.kallsyms]                               __flush_tlb_range.14831
+0.02%     /apex/com.android.runtime/lib64/bionic/libc.so  sched_yield
+0.02%     [kernel.kallsyms]                               __arch_copy_to_user
+0.02%     [kernel.kallsyms]                               __mod_lruvec_page_state
+0.02%     [kernel.kallsyms]                               next_uptodate_page
+0.02%     [kernel.kallsyms]                               put_vma
+0.02%     /apex/com.android.runtime/lib64/bionic/libc.so  scudo::Allocator<scudo::AndroidNormalConfig, &scudo_malloc_postinit>::allocate(unsigned long, scudo::Chunk::Origin, unsigned long, bool)
+0.02%     [kernel.kallsyms]                               __alloc_pages
+0.02%     [kernel.kallsyms]                               __mod_memcg_lruvec_state
+0.02%     [kernel.kallsyms]                               arch_counter_get_cntvct
+0.02%     [kernel.kallsyms]                               do_anonymous_page
+0.02%     [kernel.kallsyms]                               free_pcp_prepare
+0.02%     [kernel.kallsyms]                               kmem_cache_alloc
+0.02%     [kernel.kallsyms]                               lock_page_memcg
+0.02%     [kernel.kallsyms]                               lru_cache_add
+0.02%     [kernel.kallsyms]                               memmove
+0.02%     [kernel.kallsyms]                               percpu_ref_tryget_many.16253
+0.02%     [kernel.kallsyms]                               rcu_report_qs_rnp
+0.01%     /apex/com.android.runtime/bin/linker64          [linker]do_dlsym(void*, char const*, char const*, void const*, void**)
+0.01%     /apex/com.android.runtime/bin/linker64          [linker]find_libraries(android_namespace_t*, soinfo*, char const* const*, unsigned long, soinfo**, std::__1::vector<soinfo*, std::__1::allocator<soinfo*>>*, unsigned long, int, android_dlextinfo const*, bool, std::__1::vector<android_namespace_t*, std::__1::allocator<android_namespace_t*>>*)
+0.01%     /vendor/lib64/libllvm-qgl.so                    !!!0000!35a3d2b8455c7bee7a47eb649c4ed2!bad34dcf83!
+0.01%     /vendor/lib64/libllvm-qgl.so                    !!!0000!85ea43cef31e40b2478f7b25640972!bad34dcf83!
+0.01%     /vendor/lib64/libllvm-qgl.so                    !!!0000!bb853a222993ff16d6ee41dd46e2f2!bad34dcf83!
+0.01%     /vendor/lib64/libllvm-qgl.so                    !!!0000!dc6333d36966a07ac71238edd0f230!bad34dcf83!
+0.01%     [kernel.kallsyms]                               __flush_tlb_range
+0.01%     [kernel.kallsyms]                               __up_write
+0.01%     [kernel.kallsyms]                               free_swap_cache
+0.01%     [kernel.kallsyms]                               post_alloc_hook
+0.01%     [kernel.kallsyms]                               trace_call_bpf
+0.01%     [kernel.kallsyms]                               try_to_wake_up
+0.01%     [kernel.kallsyms]                               vma_link
+0.01%     /apex/com.android.runtime/bin/linker64          [linker]__strcmp_aarch64
+0.01%     /apex/com.android.runtime/bin/linker64          [linker]bool plain_relocate_impl<(RelocMode)0>(Relocator&, elf64_rela*, unsigned long) (.__uniq.153370809355997480299804515629147722701)
+0.01%     /apex/com.android.runtime/lib64/bionic/libc.so  pthread_mutex_lock
+0.01%     /apex/com.android.runtime/lib64/bionic/libc.so  scudo::Allocator<scudo::AndroidNormalConfig, &scudo_malloc_postinit>::quarantineOrDeallocateChunk(scudo::Options const&, void*, scudo::Chunk::UnpackedHeader*, unsigned long)
+0.01%     /apex/com.android.vndk.v33/lib64/libz.so        longest_match
+0.01%     /vendor/lib/modules/msm_kgsl.ko                 gen7_hfi_queue_write
+0.01%     /vendor/lib/modules/msm_kgsl.ko                 kgsl_paged_vmfault.49e05d0e27918dc38dae05111ba52275
+0.01%     /vendor/lib/modules/msm_kgsl.ko                 kgsl_regmap_write
+0.01%     /vendor/lib64/libllvm-qgl.so                    !!!0000!46f4e5e760c9b89389a2aaf43e7ad0!bad34dcf83!
+0.01%     /vendor/lib64/libllvm-qgl.so                    !!!0000!4c0ef88386e8fe37008c579be3ca02!bad34dcf83!
+0.01%     /vendor/lib64/libllvm-qgl.so                    !!!0000!7d928cf3380feb8984480b128aa09d!bad34dcf83!
+0.01%     /vendor/lib64/libllvm-qgl.so                    !!!0000!981749d7eee8da99c66a24a9cf0124!bad34dcf83!
+0.01%     [kernel.kallsyms]                               __pm_runtime_idle
+0.01%     [kernel.kallsyms]                               __rb_insert_augmented
+0.01%     [kernel.kallsyms]                               do_mem_abort
+0.01%     [kernel.kallsyms]                               do_mprotect_pkey
+0.01%     [kernel.kallsyms]                               do_translation_fault
+0.01%     [kernel.kallsyms]                               f2fs_update_iostat
+0.01%     [kernel.kallsyms]                               log_post_read_mmio
+0.01%     [kernel.kallsyms]                               page_counter_try_charge
+0.01%     [kernel.kallsyms]                               prepare_alloc_pages
+0.01%     [kernel.kallsyms]                               ptep_set_access_flags
+0.01%     [kernel.kallsyms]                               queue_work_on
+0.01%     [kernel.kallsyms]                               rmqueue
+0.01%     [kernel.kallsyms]                               schedule
+0.01%     [kernel.kallsyms]                               set_pte_at
+0.01%     [kernel.kallsyms]                               vm_normal_page
+0.00%     /apex/com.android.runtime/bin/linker64          [linker]BionicAllocator::free(void*)
+0.00%     /apex/com.android.runtime/bin/linker64          [linker]__memset_aarch64
+0.00%     /apex/com.android.runtime/bin/linker64          [linker]bool packed_relocate_impl<(RelocMode)1>(Relocator&, sleb128_decoder) (.__uniq.153370809355997480299804515629147722701)
+0.00%     /apex/com.android.runtime/bin/linker64          [linker]mmap64
+0.00%     /apex/com.android.runtime/bin/linker64          [linker]readlinkat
+0.00%     /apex/com.android.runtime/bin/linker64          [linker]relocate_relr(unsigned long long const*, unsigned long long const*, unsigned long long, bool)
+0.00%     /apex/com.android.runtime/lib64/bionic/libc.so  NonPI::MutexLockWithTimeout(pthread_mutex_internal_t*, bool, timespec const*)
+0.00%     /apex/com.android.runtime/lib64/bionic/libc.so  __aarch64_cas4_acq
+0.00%     /apex/com.android.runtime/lib64/bionic/libc.so  scudo::MapAllocator<scudo::SecondaryConfig<scudo::AndroidNormalConfig>>::tryAllocateFromCache(scudo::Options const&, unsigned long, unsigned long, unsigned long*, scudo::FillContentsMode)
+0.00%     /apex/com.android.vndk.v33/lib64/libz.so        build_tree
+0.00%     /data/local/tmp/flash_raw_v020/baseline         __kmpc_for_static_fini
+0.00%     /data/local/tmp/flash_raw_v020/baseline         int __kmp_dispatch_next_algorithm<long long>(int, dispatch_private_info_template<long long>*, dispatch_shared_info_template<long long> volatile*, int*, long long*, long long*, traits_t<long long>::signed_t*, long long, long long)
+0.00%     /data/local/tmp/flash_raw_v020/baseline         std::__ndk1::ostreambuf_iterator<char, std::__ndk1::char_traits<char>> std::__ndk1::__pad_and_output[abi:ne190000]<char, std::__ndk1::char_traits<char>>(std::__ndk1::ostreambuf_iterator<char, std::__ndk1::char_traits<char>>, char const*, char const*, char const*, std::__ndk1::ios_base&, char)
+0.00%     /system/lib64/audio-permission-aidl-cpp.so      android::sp<com::android::media::permission::INativePermissionController>::~sp()
+0.00%     /system/lib64/libcodec2_vndk.so                 @plt
+0.00%     /system/lib64/libxml_rust.dylib.so              <alloc::string::String>::push
+0.00%     /system_ext/lib64/libskuparser_ffi.so           <xml::reader::parser::PullParser>::next::<std::io::buffered::bufreader::BufReader<std::fs::File>>
+0.00%     /vendor/lib/modules/msm_kgsl.ko                 gen7_hfi_queue_read
+0.00%     /vendor/lib/modules/msm_kgsl.ko                 kgsl_pool_free_pages
+0.00%     /vendor/lib64/hw/vulkan.adreno.so               !!!0000!4a8b3805ee4e9b1d8ce9b59e2f189a!bad34dcf83!
+0.00%     /vendor/lib64/hw/vulkan.adreno.so               !!!0000!8d728ae2d4087ff5667ded39962458!bad34dcf83!
+0.00%     /vendor/lib64/hw/vulkan.adreno.so               !!!0000!d0d4cf81d75cd5a89389ed58672e56!bad34dcf83!
+0.00%     /vendor/lib64/libllvm-qgl.so                    !!!0000!03d12e1d293a07efd6ea83e7c87d8c!bad34dcf83!
+0.00%     /vendor/lib64/libllvm-qgl.so                    !!!0000!0a500a0434970afd9dbc79171c8b02!bad34dcf83!
+0.00%     /vendor/lib64/libllvm-qgl.so                    !!!0000!0b00d22186e9f7649623f6173a4b48!bad34dcf83!
+0.00%     /vendor/lib64/libllvm-qgl.so                    !!!0000!0c9ab142bc8cb5b67cf4106df9803d!bad34dcf83!
+0.00%     /vendor/lib64/libllvm-qgl.so                    !!!0000!0dc3100b0a0f10b5da4efee74ec77e!bad34dcf83!
+0.00%     /vendor/lib64/libllvm-qgl.so                    !!!0000!1292483a4f8ebdc2f39557be2642c9!bad34dcf83!
+0.00%     /vendor/lib64/libllvm-qgl.so                    !!!0000!15d70dbf32c7f09fe2cb137211a5be!bad34dcf83!
+0.00%     /vendor/lib64/libllvm-qgl.so                    !!!0000!5dce93ca48dc8528b0d2f0b5a97138!bad34dcf83!
+0.00%     /vendor/lib64/libllvm-qgl.so                    !!!0000!5f380ee788f796a434a8922a432ffb!bad34dcf83!
+0.00%     /vendor/lib64/libllvm-qgl.so                    !!!0000!5f8a8eab5aa5c8857f1bdcaea7d5da!bad34dcf83!
+0.00%     /vendor/lib64/libllvm-qgl.so                    !!!0000!6017924dc70d0ec362676f7969b1ab!bad34dcf83!
+0.00%     /vendor/lib64/libllvm-qgl.so                    !!!0000!609ff497d7e582e788fe5a2b5c8937!bad34dcf83!
+0.00%     /vendor/lib64/libllvm-qgl.so                    !!!0000!659ec6aa4c8b7c7a09698056bfc8bd!bad34dcf83!
+0.00%     /vendor/lib64/libllvm-qgl.so                    !!!0000!6ce9928932ed0999993b57e78f53b8!bad34dcf83!
+0.00%     /vendor/lib64/libllvm-qgl.so                    !!!0000!6d353dee1df21be789f88406d5e493!bad34dcf83!
+0.00%     /vendor/lib64/libllvm-qgl.so                    !!!0000!79b57b1b523a027bd7cce798f09465!bad34dcf83!
+0.00%     /vendor/lib64/libllvm-qgl.so                    !!!0000!7a724dd07b36104f7de781609d5055!bad34dcf83!
+0.00%     /vendor/lib64/libllvm-qgl.so                    !!!0000!7b531f96d25e92e43ea460a5f41676!bad34dcf83!
+0.00%     /vendor/lib64/libllvm-qgl.so                    !!!0000!86fae2e4f3b97f893609a992f7669a!bad34dcf83!
+0.00%     /vendor/lib64/libllvm-qgl.so                    !!!0000!9c11786eb783d104ed355bcad61b35!bad34dcf83!
+0.00%     /vendor/lib64/libllvm-qgl.so                    !!!0000!9d0eb07063e447cceb51899f7c0bdf!bad34dcf83!
+0.00%     /vendor/lib64/libllvm-qgl.so                    !!!0000!9f885424af1ee019cb3dba0bc8e6ea!bad34dcf83!
+0.00%     /vendor/lib64/libllvm-qgl.so                    !!!0000!a06e64104841292c54578421ab57e9!bad34dcf83!
+0.00%     /vendor/lib64/libllvm-qgl.so                    !!!0000!a0e4f758966a81959db722865cb2c0!bad34dcf83!
+0.00%     /vendor/lib64/libllvm-qgl.so                    !!!0000!a230d0de02b8a1886cd90730f5891f!bad34dcf83!
+0.00%     /vendor/lib64/libllvm-qgl.so                    !!!0000!a36fb63487f086d61aac849ff7156e!bad34dcf83!
+0.00%     /vendor/lib64/libllvm-qgl.so                    !!!0000!a42be81edbd85666b3b0b7161fb910!bad34dcf83!
+0.00%     /vendor/lib64/libllvm-qgl.so                    !!!0000!a726a7e75dc447f31488e98625b06a!bad34dcf83!
+0.00%     /vendor/lib64/libllvm-qgl.so                    !!!0000!ad90c24d1d6d2941b7230e881147a0!bad34dcf83!
+0.00%     /vendor/lib64/libllvm-qgl.so                    !!!0000!c9fbc83e621eee1e2316a1e7c32490!bad34dcf83!
+0.00%     /vendor/lib64/libllvm-qgl.so                    !!!0000!cc41c85d717ed63fde80f020b36f65!bad34dcf83!
+0.00%     /vendor/lib64/libllvm-qgl.so                    !!!0000!cca8158364d669db913986a05b74c3!bad34dcf83!
+0.00%     /vendor/lib64/libllvm-qgl.so                    !!!0000!d79d439799c48e16a6d1146226cbfe!bad34dcf83!
+0.00%     /vendor/lib64/libllvm-qgl.so                    !!!0000!dafde978bc36e6398af10cb448bb6c!bad34dcf83!
+0.00%     /vendor/lib64/libllvm-qgl.so                    !!!0000!dd3f075c194dd4d906f3ab79401e04!bad34dcf83!
+0.00%     /vendor/lib64/libllvm-qgl.so                    !!!0000!e39e8cf324350f3c5a7f77e6d95208!bad34dcf83!
+0.00%     /vendor/lib64/libllvm-qgl.so                    !!!0000!f1bd7301566dbb0509744e619292a1!bad34dcf83!
+0.00%     /vendor/lib64/libllvm-qgl.so                    !!!0000!f2abd8ac9ce3b8f9d85f3cfaa96b53!bad34dcf83!
+0.00%     /vendor/lib64/libllvm-qgl.so                    !!!0000!f5e2808abbc9bf49e40a3cf660233f!bad34dcf83!
+0.00%     /vendor/lib64/libllvm-qgl.so                    @plt
+0.00%     [icc_bcm_voter]                                 cmp_vcd [icc_bcm_voter]
+0.00%     [kernel.kallsyms]                               ___slab_alloc
+0.00%     [kernel.kallsyms]                               __arm64_sys_mmap
+0.00%     [kernel.kallsyms]                               __d_lookup_rcu
+0.00%     [kernel.kallsyms]                               __do_munmap
+0.00%     [kernel.kallsyms]                               __down_read_trylock
+0.00%     [kernel.kallsyms]                               __fget_files
+0.00%     [kernel.kallsyms]                               __flush_tlb_range.14817
+0.00%     [kernel.kallsyms]                               __list_del_entry_valid
+0.00%     [kernel.kallsyms]                               __lookup_mnt
+0.00%     [kernel.kallsyms]                               __mnt_want_write
+0.00%     [kernel.kallsyms]                               __pi_copy_page
+0.00%     [kernel.kallsyms]                               __pm_runtime_resume
+0.00%     [kernel.kallsyms]                               __pte_alloc
+0.00%     [kernel.kallsyms]                               __run_timers
+0.00%     [kernel.kallsyms]                               _raw_spin_lock
+0.00%     [kernel.kallsyms]                               _raw_write_unlock_irq
+0.00%     [kernel.kallsyms]                               alloc_zeroed_user_highpage_movable
+0.00%     [kernel.kallsyms]                               avc_lookup
+0.00%     [kernel.kallsyms]                               bpf_ringbuf_query
+0.00%     [kernel.kallsyms]                               bpf_ringbuf_reserve
+0.00%     [kernel.kallsyms]                               cap_mmap_addr
+0.00%     [kernel.kallsyms]                               chrdev_open
+0.00%     [kernel.kallsyms]                               do_sys_openat2
+0.00%     [kernel.kallsyms]                               fd_install
+0.00%     [kernel.kallsyms]                               filemap_get_read_batch
+0.00%     [kernel.kallsyms]                               filemap_map_pages
+0.00%     [kernel.kallsyms]                               get_partial_node
+0.00%     [kernel.kallsyms]                               get_unmapped_area
+0.00%     [kernel.kallsyms]                               gic_ipi_send_mask.34305
+0.00%     [kernel.kallsyms]                               handle_pte_fault
+0.00%     [kernel.kallsyms]                               handle_softirqs
+0.00%     [kernel.kallsyms]                               hrtimer_start_range_ns
+0.00%     [kernel.kallsyms]                               inode_permission
+0.00%     [kernel.kallsyms]                               lru_add_drain_cpu
+0.00%     [kernel.kallsyms]                               lru_cache_add_inactive_or_unevictable
+0.00%     [kernel.kallsyms]                               mark_page_accessed
+0.00%     [kernel.kallsyms]                               memset
+0.00%     [kernel.kallsyms]                               mntput_no_expire
+0.00%     [kernel.kallsyms]                               page_add_new_anon_rmap
+0.00%     [kernel.kallsyms]                               percpu_counter_add_batch
+0.00%     [kernel.kallsyms]                               perf_event__output_id_sample
+0.00%     [kernel.kallsyms]                               perf_event_mmap
+0.00%     [kernel.kallsyms]                               perf_iterate_sb
+0.00%     [kernel.kallsyms]                               posix_lock_inode
+0.00%     [kernel.kallsyms]                               rcu_nocb_try_bypass
+0.00%     [kernel.kallsyms]                               rdev_get_drvdata
+0.00%     [kernel.kallsyms]                               regmap_unlock_spinlock
+0.00%     [kernel.kallsyms]                               selinux_inode_permission
+0.00%     [kernel.kallsyms]                               sync_mm_rss
+0.00%     [kernel.kallsyms]                               unmap_region
+0.00%     [kernel.kallsyms]                               vm_insert_page
+0.00%     [kernel.kallsyms]                               vm_mmap_pgoff
+0.00%     [kernel.kallsyms]                               wp_page_copy

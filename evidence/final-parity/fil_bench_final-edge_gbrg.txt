@@ -1,0 +1,5 @@
+FIL_OFF edge_gbrg values=9828 max=0.000000060 mean=0.000000010 above_1e-5=0 above_one=0
+FIL_CPU_GPU edge_gbrg values=9828 max=0.000000596 mean=0.000000014 above_1e-5=0 above_one=348
+FIL_ON_OFF edge_gbrg values=9828 max=0.397154450 mean=0.010867211 above_1e-5=348 above_one=348
+RGB edge_gbrg backend=1 values=29484 max=0.000000477 mean=0.000000025 above_1e-5=0 above_one=1535
+RGB edge_gbrg backend=4 values=29484 max=0.000000477 mean=0.000000028 above_1e-5=0 above_one=1535

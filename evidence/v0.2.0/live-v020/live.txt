@@ -1,0 +1,15 @@
+
+11-29 22:29:41.972 12516 12516 E FlashRawV020: FAILED
+11-29 22:29:41.972 12516 12516 E FlashRawV020: java.lang.IllegalStateException: The test app did not receive camera permission
+11-29 22:29:41.972 12516 12516 E FlashRawV020: 	at app.flash.filprobe.ProbeActivity.awaitCameraPermission(ProbeActivity.kt:63)
+11-29 22:29:41.972 12516 12516 E FlashRawV020: 	at app.flash.filprobe.ProbeActivity.awaitCameraPermission$lambda$1(ProbeActivity.kt:61)
+11-29 22:29:41.972 12516 12516 E FlashRawV020: 	at app.flash.filprobe.ProbeActivity.$r8$lambda$wv5oP4phtlQokTcZdS-g1WdYN6I(Unknown Source:0)
+11-29 22:29:41.972 12516 12516 E FlashRawV020: 	at app.flash.filprobe.ProbeActivity$$ExternalSyntheticLambda0.run(D8$$SyntheticClass:0)
+11-29 22:29:41.972 12516 12516 E FlashRawV020: 	at android.os.Handler.handleCallback(Handler.java:1029)
+11-29 22:29:41.972 12516 12516 E FlashRawV020: 	at android.os.Handler.dispatchMessage(Handler.java:107)
+11-29 22:29:41.972 12516 12516 E FlashRawV020: 	at android.os.Looper.loopOnce(Looper.java:274)
+11-29 22:29:41.972 12516 12516 E FlashRawV020: 	at android.os.Looper.loop(Looper.java:369)
+11-29 22:29:41.972 12516 12516 E FlashRawV020: 	at android.app.ActivityThread.main(ActivityThread.java:10090)
+11-29 22:29:41.972 12516 12516 E FlashRawV020: 	at java.lang.reflect.Method.invoke(Native Method)
+11-29 22:29:41.972 12516 12516 E FlashRawV020: 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:616)
+11-29 22:29:41.972 12516 12516 E FlashRawV020: 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1137)

@@ -1,0 +1,21 @@
+{
+  "baseline": {
+    "values": 37748736,
+    "minimum": -0.12850329279899597,
+    "maximum": 8.27981948852539,
+    "negative": 272,
+    "aboveOne": 13835420,
+    "nonfinite": 0
+  },
+  "result": {
+    "values": 37748736,
+    "minimum": -0.12850329279899597,
+    "maximum": 8.27981948852539,
+    "negative": 272,
+    "aboveOne": 13835420,
+    "nonfinite": 0
+  },
+  "changedBits": 0,
+  "maxAbsoluteError": 0,
+  "meanAbsoluteError": 0
+}

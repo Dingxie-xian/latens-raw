@@ -1,0 +1,5 @@
+FIL_OFF normal values=12582912 max=0.000000060 mean=0.000000003 above_1e-5=0 above_one=0
+FIL_CPU_GPU normal values=12582912 max=0.000000834 mean=0.000000003 above_1e-5=0 above_one=441
+FIL_ON_OFF normal values=12582912 max=0.375395358 mean=0.000003647 above_1e-5=442 above_one=441
+RGB normal backend=1 values=37748736 max=0.006317884 mean=0.000000030 above_1e-5=430 above_one=21990
+RGB normal backend=4 values=37748736 max=0.004821897 mean=0.000000074 above_1e-5=24091 above_one=21990

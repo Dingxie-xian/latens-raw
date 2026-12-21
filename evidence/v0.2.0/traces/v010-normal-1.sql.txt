@@ -1,0 +1,39 @@
+Trace loaded: 1.46 MB in 0.24s (6.0 MB/s)
+Query executed in 54 ms
+"name","n","wall_median_ms","wall_p90_ms","process_cpu_median_ms","caller_offcpu_median_ms"
+"FIL Vulkan readback",12,0.003000,0.004000,0.012000,0.000000
+"FIL Vulkan submit/wait",12,73.855000,74.461000,222.945000,72.256000
+"FIL Vulkan upload/setup",12,1.829000,2.912000,7.317000,0.000000
+"Flash CPU RCD",12,133.934000,139.637000,531.485000,0.000000
+"Flash FIL Vulkan develop",12,208.966000,213.639000,762.648000,72.256000
+"Flash chroma denoise",12,125.188000,126.621000,500.753000,0.000000
+"Flash linear color transform",12,9.663000,10.387000,38.651000,0.000000
+"RAW audit GPU RAW flush",12,0.001000,0.001000,0.004000,0.000000
+"RAW audit GPU RAW host copy",12,1.800000,2.876000,7.191000,0.000000
+"RAW audit S5 RCD scratch allocation",12,1.419000,1.455000,5.677000,0.000000
+"RAW audit S5 RGB allocation and initialization",12,55.712000,58.960000,219.217000,0.000000
+"RAW audit S6 allocation",72,1.018000,5.138000,4.072000,0.000000
+"RAW audit S6 build grid and filter scales",12,32.669000,34.166000,130.674000,0.000000
+"RAW audit Vulkan FIL initialization",1,0.084000,0.084000,0.084000,0.000000
+"RAW audit Vulkan context initialization",1,68.925000,68.925000,34.328000,34.597000
+"RAW audit Vulkan fence wait",12,64.851000,65.475000,194.560000,64.814000
+"RAW audit Vulkan queue submit",12,8.846000,9.027000,27.898000,7.347000
+"RAW audit Vulkan scratch allocation",1,37.169000,37.169000,24.774000,12.395000
+"RAW audit Vulkan shader setup",12,0.001000,0.002000,0.006000,0.000000
+"RAW audit replay",12,344.202000,348.569000,1302.677000,72.256000
+
+"process","thread","tid","cpu","running_ms","slices"
+"/data/local/tmp/flash_raw_v020/v010-normal-1","v010-normal-1",19871,4,4760.455000,6
+"/data/local/tmp/flash_raw_v020/v010-normal-1","v010-normal-1",19872,3,4757.824000,10
+"/data/local/tmp/flash_raw_v020/v010-normal-1","v010-normal-1",19870,7,4544.458000,4
+"/data/local/tmp/flash_raw_v020/v010-normal-1","v010-normal-1",19866,6,3345.418000,999
+"/data/local/tmp/flash_raw_v020/v010-normal-1","v010-normal-1",19866,7,328.635000,146
+"/data/local/tmp/flash_raw_v020/v010-normal-1","v010-normal-1",19870,6,216.016000,2
+"/data/local/tmp/flash_raw_v020/v010-normal-1","v010-normal-1",19866,3,124.071000,104
+"/data/local/tmp/flash_raw_v020/v010-normal-1","v010-normal-1",19866,4,53.662000,60
+"/data/local/tmp/flash_raw_v020/v010-normal-1","v010-normal-1",19871,7,0.068000,1
+"/data/local/tmp/flash_raw_v020/v010-normal-1","v010-normal-1",19870,3,0.025000,2
+
+"name","min","max","samples"
+"cpufreq",556800.000000,2592000.000000,922
+"gpufreq",550000.000000,550000.000000,12

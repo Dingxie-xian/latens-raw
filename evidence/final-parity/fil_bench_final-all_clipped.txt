@@ -1,0 +1,6 @@
+FIL_OFF all_clipped values=4096 max=0.000000007 mean=0.000000003 above_1e-5=0 above_one=0
+FIL_CPU_GPU all_clipped values=4096 max=0.000000007 mean=0.000000003 above_1e-5=0 above_one=735
+FIL_ON_OFF all_clipped values=4096 max=0.566108584 mean=0.075787574 above_1e-5=735 above_one=735
+FIL_PACKAGE all_clipped values=4096 max=0.000000000 mean=0.000000000 above_1e-5=0 above_one=735
+RGB all_clipped backend=1 values=12288 max=0.000000000 mean=0.000000000 above_1e-5=0 above_one=2824
+RGB all_clipped backend=4 values=12288 max=0.000000477 mean=0.000000026 above_1e-5=0 above_one=2824

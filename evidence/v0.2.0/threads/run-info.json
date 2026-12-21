@@ -1,0 +1,43 @@
+{
+  "device": "2211133C",
+  "android": "16",
+  "soc": "SM8550",
+  "fixtures": {},
+  "builds": {
+    "threads": "c6be1e77da3017dc00c8602925ccd7e941372140fa04c7de1b5c4c96be87db5f"
+  },
+  "blocks": 2,
+  "runsPerBlock": 8,
+  "discardPerBlock": 2,
+  "waitPolicy": null,
+  "temperatures": [
+    {
+      "scene": "normal",
+      "backend": 0,
+      "block": 0,
+      "batteryC": 28.2,
+      "thermalStatus": 0
+    },
+    {
+      "scene": "normal",
+      "backend": 0,
+      "block": 1,
+      "batteryC": 28.6,
+      "thermalStatus": 0
+    },
+    {
+      "scene": "extreme",
+      "backend": 0,
+      "block": 0,
+      "batteryC": 29.2,
+      "thermalStatus": 0
+    },
+    {
+      "scene": "extreme",
+      "backend": 0,
+      "block": 1,
+      "batteryC": 29.6,
+      "thermalStatus": 0
+    }
+  ]
+}

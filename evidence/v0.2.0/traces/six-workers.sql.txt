@@ -1,0 +1,35 @@
+Trace loaded: 1.25 MB in 0.26s (4.9 MB/s)
+Query executed in 328 ms
+"name","n","wall_median_ms","wall_p90_ms","process_cpu_median_ms","caller_offcpu_median_ms"
+"Flash CPU RCD",12,181.068000,183.434000,1085.527000,0.821000
+"Flash FIL CPU highlights",12,50.620000,51.708000,303.065000,0.268000
+"Flash FIL CPU lens shading",12,61.697000,62.420000,369.624000,0.237000
+"Flash FIL CPU prepare",12,13.926000,14.206000,83.380000,0.179000
+"Flash chroma denoise",12,173.260000,173.478000,1038.466000,1.089000
+"Flash linear color transform",12,18.348000,19.441000,109.493000,0.911000
+
+"process","thread","tid","cpu","running_ms","slices"
+"/data/local/tmp/flash_raw_v020/six-workers","six-workers",20079,0,6649.315000,21
+"/data/local/tmp/flash_raw_v020/six-workers","six-workers",20082,4,6631.500000,3535
+"/data/local/tmp/flash_raw_v020/six-workers","six-workers",20078,6,6272.567000,11
+"/data/local/tmp/flash_raw_v020/six-workers","six-workers",20081,7,6272.551000,11
+"/data/local/tmp/flash_raw_v020/six-workers","six-workers",20080,3,5868.041000,24601
+"/data/local/tmp/flash_raw_v020/six-workers","six-workers",20077,1,4548.459000,404
+"/data/local/tmp/flash_raw_v020/six-workers","six-workers",20077,3,807.104000,24590
+"/data/local/tmp/flash_raw_v020/six-workers","six-workers",20077,7,461.367000,5
+"/data/local/tmp/flash_raw_v020/six-workers","six-workers",20081,6,390.818000,99
+"/data/local/tmp/flash_raw_v020/six-workers","six-workers",20080,2,387.940000,39
+"/data/local/tmp/flash_raw_v020/six-workers","six-workers",20078,2,315.168000,30
+"/data/local/tmp/flash_raw_v020/six-workers","six-workers",20077,4,75.833000,6
+"/data/local/tmp/flash_raw_v020/six-workers","six-workers",20078,4,43.764000,3524
+"/data/local/tmp/flash_raw_v020/six-workers","six-workers",20079,6,11.931000,98
+"/data/local/tmp/flash_raw_v020/six-workers","six-workers",20079,3,0.133000,4
+"/data/local/tmp/flash_raw_v020/six-workers","six-workers",20079,4,0.115000,1
+"/data/local/tmp/flash_raw_v020/six-workers","six-workers",20080,6,0.089000,2
+"/data/local/tmp/flash_raw_v020/six-workers","six-workers",20082,7,0.084000,2
+"/data/local/tmp/flash_raw_v020/six-workers","six-workers",20081,3,0.072000,3
+"/data/local/tmp/flash_raw_v020/six-workers","six-workers",20078,7,0.018000,1
+"/data/local/tmp/flash_raw_v020/six-workers","six-workers",20080,7,0.014000,1
+
+"name","min","max","samples"
+"cpufreq",556800.000000,2592000.000000,303

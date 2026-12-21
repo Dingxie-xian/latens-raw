@@ -1,0 +1,5 @@
+FIL_OFF odd_contiguous_16 values=4275 max=0.000000119 mean=0.000000013 above_1e-5=0 above_one=421
+FIL_CPU_GPU odd_contiguous_16 values=4275 max=0.000000119 mean=0.000000018 above_1e-5=0 above_one=421
+FIL_ON_OFF odd_contiguous_16 values=4275 max=0.000000060 mean=0.000000005 above_1e-5=0 above_one=421
+RGB odd_contiguous_16 backend=1 values=12825 max=0.000002921 mean=0.000000069 above_1e-5=0 above_one=7764
+RGB odd_contiguous_16 backend=4 values=12825 max=0.000007629 mean=0.000000122 above_1e-5=0 above_one=7764

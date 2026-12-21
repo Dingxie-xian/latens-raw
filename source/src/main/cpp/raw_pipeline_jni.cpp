@@ -260,8 +260,8 @@ void writeBurstReport(JNIEnv& env, const burst::MergedBayer& bayer, jintArray su
 extern "C" JNIEXPORT jlong JNICALL
 Java_app_flash_rawpipeline_NativePipeline_processSingle(
     JNIEnv* jni, jobject, jobject frame, jintArray bounds, jintArray cfa, jintArray shadingChannels,
-    jfloatArray whiteBalance, jfloatArray colorMatrix, jint backend, jboolean highlights,
-    jintArray summary, jdoubleArray stageMs
+    jfloatArray whiteBalance, jfloatArray colorMatrix, jfloat noiseA, jfloat noiseB, jint backend,
+    jboolean highlights, jintArray summary, jdoubleArray stageMs
 ) {
     using namespace flash::rawpipeline;
     auto& env = *jni;
@@ -281,8 +281,10 @@ Java_app_flash_rawpipeline_NativePipeline_processSingle(
         const auto gains = getFloats<3>(env, whiteBalance);
         const auto matrix = getFloats<9>(env, colorMatrix);
         SingleFrameTimings measured;
-        auto developed = processSingleFrame(input.plane, raster, gains, matrix, input.iso,
-                                            static_cast<RawDevelopmentBackend>(backend), highlights == JNI_TRUE, measured);
+        auto developed = processSingleFrame(
+            input.plane, raster, gains, matrix, {noiseA, noiseB},
+            static_cast<RawDevelopmentBackend>(backend), highlights == JNI_TRUE, measured
+        );
         auto pixels = std::make_unique<std::vector<float>>(std::move(developed.rgb));
         const std::array<jint, 2> report{developed.saturatedPhotosites, static_cast<jint>(developed.backend)};
         const auto& development = measured.development;
@@ -301,7 +303,8 @@ Java_app_flash_rawpipeline_NativePipeline_processSingle(
 extern "C" JNIEXPORT jlong JNICALL
 Java_app_flash_rawpipeline_NativePipeline_process(
     JNIEnv* jni, jobject, jobjectArray frames, jintArray bounds, jintArray cfa, jintArray shadingChannels,
-    jfloatArray colorMatrix, jint backend, jint demosaic, jintArray saturatedPhotosites, jintArray processingResult
+    jfloatArray whiteBalance, jfloatArray colorMatrix, jfloat noiseA, jfloat noiseB, jint backend,
+    jint demosaic, jintArray saturatedPhotosites, jintArray processingResult
 ) {
     using namespace flash::rawpipeline;
     JNIEnv& env = *jni;
@@ -318,6 +321,7 @@ Java_app_flash_rawpipeline_NativePipeline_process(
             rect[0], rect[1], rect[2], rect[3], rect[4], rect[5],
             getInts<4>(env, cfa), getInts<4>(env, shadingChannels),
         };
+        const auto gains = getFloats<3>(env, whiteBalance);
         const auto matrix = getFloats<9>(env, colorMatrix);
         std::array<jint, 2> saturation{};
         std::array<jint, 2> result{};
@@ -325,7 +329,7 @@ Java_app_flash_rawpipeline_NativePipeline_process(
             developAndMerge(reference, source, raster, static_cast<RawDevelopmentBackend>(backend),
                             static_cast<RawDemosaic>(demosaic), saturation, result)
         );
-        denoiseChroma(*pixels, raster.width, raster.height, reference.iso);
+        denoiseChroma(*pixels, raster.width, raster.height, gains, {noiseA, noiseB});
         applyColor(*pixels, matrix);
         env.SetIntArrayRegion(saturatedPhotosites, 0, saturation.size(), saturation.data());
         checkJava(env);
@@ -383,7 +387,8 @@ Java_app_flash_rawpipeline_NativePipeline_releaseBayer(JNIEnv*, jobject, jlong h
 extern "C" JNIEXPORT jlong JNICALL
 Java_app_flash_rawpipeline_NativePipeline_developBayer(
     JNIEnv* jni, jobject, jlong handle, jintArray bounds, jintArray shadingChannels,
-    jfloatArray shadingGains, jint gridColumns, jint gridRows, jfloatArray colorMatrix, jdoubleArray stageMs
+    jfloatArray shadingGains, jint gridColumns, jint gridRows, jfloatArray whiteBalance,
+    jfloatArray colorMatrix, jfloat noiseA, jfloat noiseB, jdoubleArray stageMs
 ) {
     using namespace flash::rawpipeline;
     using Clock = std::chrono::steady_clock;
@@ -400,6 +405,7 @@ Java_app_flash_rawpipeline_NativePipeline_developBayer(
         const BayerRaster raster{rect[0], rect[1], rect[2], rect[3], rect[4], rect[5],
                                  bayer.geometry.cropCfa(), getInts<4>(env, shadingChannels)};
         const auto shading = readShadingGrid(env, shadingGains, gridColumns, gridRows);
+        const auto gains = getFloats<3>(env, whiteBalance);
         const auto matrix = getFloats<9>(env, colorMatrix);
         const auto start = Clock::now();
         auto rgb = std::make_unique<std::vector<float>>(
@@ -407,7 +413,7 @@ Java_app_flash_rawpipeline_NativePipeline_developBayer(
         );
         std::vector<float>().swap(bayer.samples);
         const auto demosaiced = Clock::now();
-        denoiseChroma(*rgb, raster.width, raster.height, static_cast<float>(bayer.iso));
+        denoiseChroma(*rgb, raster.width, raster.height, gains, {noiseA, noiseB});
         applyColor(*rgb, matrix);
         const std::array<jdouble, 2> timings{
             std::chrono::duration<double, std::milli>(demosaiced - start).count(),

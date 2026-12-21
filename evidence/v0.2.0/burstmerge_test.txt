@@ -1,0 +1,4 @@
+upstream_compatible_max_delta=5.96046e-08
+static clip_cells=900 bayer=0.0040244,0.816372 measured_noise=36.4765 sensor_noise=39.9868 applied=39.9868
+footprint_legacy=255.124 footprint_adapted=220
+motion_global=2,-1 local_changes=15 robust=0.250551 ref=0.223475 weighted_average=0.354492

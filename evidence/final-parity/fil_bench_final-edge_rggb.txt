@@ -1,0 +1,5 @@
+FIL_OFF edge_rggb values=4620 max=0.000000060 mean=0.000000009 above_1e-5=0 above_one=0
+FIL_CPU_GPU edge_rggb values=4620 max=0.000000715 mean=0.000000015 above_1e-5=0 above_one=350
+FIL_ON_OFF edge_rggb values=4620 max=0.392957449 mean=0.022691762 above_1e-5=350 above_one=350
+RGB edge_rggb backend=1 values=13860 max=0.000000715 mean=0.000000012 above_1e-5=0 above_one=1416
+RGB edge_rggb backend=4 values=13860 max=0.000000715 mean=0.000000021 above_1e-5=0 above_one=1416

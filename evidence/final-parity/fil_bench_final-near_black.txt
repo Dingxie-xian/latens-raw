@@ -1,0 +1,6 @@
+FIL_OFF near_black values=4096 max=0.000000000 mean=0.000000000 above_1e-5=0 above_one=0
+FIL_CPU_GPU near_black values=4096 max=0.000000000 mean=0.000000000 above_1e-5=0 above_one=0
+FIL_ON_OFF near_black values=4096 max=0.000000000 mean=0.000000000 above_1e-5=0 above_one=0
+FIL_PACKAGE near_black values=4096 max=0.000000000 mean=0.000000000 above_1e-5=0 above_one=0
+RGB near_black backend=1 values=12288 max=0.000000000 mean=0.000000000 above_1e-5=0 above_one=0
+RGB near_black backend=4 values=12288 max=0.000000000 mean=0.000000000 above_1e-5=0 above_one=0

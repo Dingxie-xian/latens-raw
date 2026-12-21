@@ -1,0 +1,5 @@
+FIL_OFF extreme values=12582912 max=0.000000060 mean=0.000000014 above_1e-5=0 above_one=0
+FIL_CPU_GPU extreme values=12582912 max=0.000001192 mean=0.000000013 above_1e-5=0 above_one=2115284
+FIL_ON_OFF extreme values=12582912 max=0.985848963 mean=0.096322465 above_1e-5=2116249 above_one=2115284
+RGB extreme backend=1 values=37748736 max=0.033130944 mean=0.000000184 above_1e-5=6250 above_one=13835420
+RGB extreme backend=4 values=37748736 max=0.033312559 mean=0.000000257 above_1e-5=34268 above_one=13835421

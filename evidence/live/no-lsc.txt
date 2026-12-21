@@ -1,0 +1,6 @@
+
+11-23 17:12:00.723  8822 15546 I FlashFilProbe: CONFIG id=0 raw=4096x3072 preview=1280x960
+11-23 17:12:02.701  8822 16378 I FlashFilProbe: FIL run=0 requested=AUTO backend=VULKAN_RAW size=4096x3072 capture_ms=226.9601 worker_ms=0.5811 process_ms=417.1200 total_ms=644.6612 iso=1775 exposure_ms=20.0000 saturated=0 shading=DISABLED prepare_ms=6.8774 highlight_ms=7.9369 lsc_ms=8.8489 rcd_ms=131.5727 transfer_ms=95.6925 denoise_ms=117.7722 color_ms=11.5394 native_ms=409.3424
+11-23 17:12:03.568  8822 16378 I FlashFilProbe: FIL run=1 requested=AUTO backend=VULKAN_RAW size=4096x3072 capture_ms=224.2888 worker_ms=0.0803 process_ms=279.3359 total_ms=503.7050 iso=1723 exposure_ms=20.0000 saturated=0 shading=DISABLED prepare_ms=9.2012 highlight_ms=10.6531 lsc_ms=12.8912 rcd_ms=122.8724 transfer_ms=1.4638 denoise_ms=112.3646 color_ms=8.5027 native_ms=278.8103
+11-23 17:12:04.424  8822 16378 I FlashFilProbe: FIL run=2 requested=AUTO backend=VULKAN_RAW size=4096x3072 capture_ms=220.0857 worker_ms=0.2118 process_ms=272.8624 total_ms=493.1599 iso=1723 exposure_ms=20.0000 saturated=0 shading=DISABLED prepare_ms=9.2096 highlight_ms=10.7241 lsc_ms=12.1498 rcd_ms=120.3609 transfer_ms=1.8699 denoise_ms=107.2411 color_ms=9.9936 native_ms=272.2797
+11-23 17:12:04.784  8822 15546 I FlashFilProbe: DONE

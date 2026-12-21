@@ -1,0 +1,9 @@
+rawpipeline-release.aar 722922 bytes sha256=03faa61f88612868a0f1f76dcba63c3fdbe8869a9187832a7fa4e3ad431d3694
+  Native exported definitions: 18. Dynamic dependencies: libandroid.so, libc.so, libdl.so, libm.so, libvulkan.so.
+  classes.jar sha256=26763901471f02f0a9dc18263832a049c0e5df2bcf08f436bf8d4e7f61bf5187
+  native sha256=ad17fd5f5ae3f2d81a20b41241f009b153f9f879fd50660c82d3c828277b07c6
+rawpipeline-v0.2.0-release.aar 726484 bytes sha256=78d695e69f8e2eeba2d6ef6a8b3c44576e2e6ab118d780944cb99cd13f0f9f92
+  Native exported definitions: 18. Dynamic dependencies: libandroid.so, libc.so, libdl.so, libm.so, libvulkan.so.
+  classes.jar sha256=26763901471f02f0a9dc18263832a049c0e5df2bcf08f436bf8d4e7f61bf5187
+  native sha256=f217d0044406a7e890c61ebf864ad7e2140164cfebc0d3331ab4020c77391ebe
+PASS: native names, shared dependencies and all non-native AAR entries match exactly.

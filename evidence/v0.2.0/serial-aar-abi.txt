@@ -1,0 +1,10 @@
+rawpipeline-release.aar 722922 bytes sha256=03faa61f88612868a0f1f76dcba63c3fdbe8869a9187832a7fa4e3ad431d3694
+  Native exported definitions: 18. Dynamic dependencies: libandroid.so, libc.so, libdl.so, libm.so, libvulkan.so.
+  classes.jar sha256=26763901471f02f0a9dc18263832a049c0e5df2bcf08f436bf8d4e7f61bf5187
+  native sha256=ad17fd5f5ae3f2d81a20b41241f009b153f9f879fd50660c82d3c828277b07c6
+rawpipeline-release.aar 535504 bytes sha256=2c5a485fd9a45ee7a8173b89c995dfbe4c512080e7ea756d519bc9247eb7d6f3
+  Native exported definitions: 17. Dynamic dependencies: libandroid.so, libc.so, libdl.so, libm.so, libvulkan.so.
+  classes.jar sha256=26763901471f02f0a9dc18263832a049c0e5df2bcf08f436bf8d4e7f61bf5187
+  native sha256=eadb83093df79d5fb11614a9dba9f4cd34e4aed2a091581a7875226e5df1125b
+Serial build omits compiler internal symbol .gomp_critical_user_.reduction.var.
+PASS: public native names, shared dependencies and all non-native AAR entries match exactly.

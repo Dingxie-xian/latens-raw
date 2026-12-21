@@ -61,19 +61,6 @@ void stamp(VkCommandBuffer command, VkQueryPool pool, uint32_t index) {
     if (pool) vkCmdWriteTimestamp(command, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, pool, index);
 }
 
-void uploadAxes(uint32_t* out, const BayerRaster& raster, const ShadingGrid& grid) {
-    const auto appendAxis = [&out](int extent, int origin, int active, int map) {
-        for (int i = 0; i < extent; ++i) {
-            const auto sample = shadingSample(i + origin, active, map);
-            *out++ = uint32_t(sample.lower);
-            *out++ = uint32_t(sample.upper);
-            *out++ = floatWord(sample.fraction);
-        }
-    };
-    appendAxis(raster.width, raster.activeX, raster.activeWidth, grid.columns);
-    appendAxis(raster.height, raster.activeY, raster.activeHeight, grid.rows);
-}
-
 } // namespace
 
 struct FilPipeline::FrameBuffers {
@@ -166,8 +153,6 @@ void FilPipeline::upload(const RawPlane& raw, const BayerRaster& raster, const R
         throw std::runtime_error("FIL image exceeds this Vulkan device's compute group limits.");
     }
     if (!std::all_of(raster.cfa.begin(), raster.cfa.end(), [](int c) { return c >= 0 && c < 3; }) ||
-        !std::all_of(raster.shadingChannels.begin(), raster.shadingChannels.end(),
-                     [](int c) { return c >= 0 && c < 4; }) ||
         !std::all_of(whiteBalance.begin(), whiteBalance.end(), [](float gain) {
             return std::isfinite(gain) && gain > 0.0f;
         })) {
@@ -177,9 +162,7 @@ void FilPipeline::upload(const RawPlane& raw, const BayerRaster& raster, const R
     const size_t rawBytes = (calibration.planeBytes + 3) & ~size_t(3);
     const size_t maskCells = highlights ? size_t(ceilDiv(width, 3)) * ceilDiv(height, 3) : 0;
     const size_t partialWords = highlights ? 6 * size_t(groupX) * groupY : 0;
-    const size_t shadingWords = raw.shading.gains.empty() ? 0 :
-        raw.shading.gains.size() + 3 * (size_t(width) + height);
-    const size_t paramWords = kParamHeader + shadingWords + 3 * maskCells + partialWords + (highlights ? 3 : 0);
+    const size_t paramWords = kParamHeader + 3 * maskCells + partialWords + (highlights ? 3 : 0);
     if (std::max({rawBytes, bayerBytes, paramWords * sizeof(uint32_t)}) > bufferLimit_) {
         throw std::runtime_error("FIL image exceeds this Vulkan device's storage buffer size.");
     }
@@ -212,13 +195,9 @@ void FilPipeline::upload(const RawPlane& raw, const BayerRaster& raster, const R
     params[1] = height;
     params[6] = uint32_t(raw.rowStride);
     params[7] = uint32_t(raw.pixelStride);
-    params[8] = shadingWords != 0 ? uint32_t(raw.shading.columns) : 0;
-    params[9] = shadingWords != 0 ? uint32_t(raw.shading.rows) : 0;
-    params[14] = kParamHeader;
     constexpr std::array<int, 4> wbChannel{0, 1, 1, 2};
     for (size_t i = 0; i < 4; ++i) {
-        params[10 + i] = uint32_t(raster.shadingChannels[i]);
-        // FIL's R=0, G=1 or 2, B=3. LSC's physical green sites are independent.
+        // FIL's R=0, G=1 or 2, B=3.
         params[16 + i] = raster.cfa[i] == 2 ? 3u : uint32_t(raster.cfa[i]);
         params[20 + i] = floatWord(raw.blackLevels[i]);
         params[25 + i] = floatWord(whiteBalance[wbChannel[i]]);
@@ -226,7 +205,7 @@ void FilPipeline::upload(const RawPlane& raw, const BayerRaster& raster, const R
     params[24] = floatWord(float(raw.whiteLevel));
     params[29] = highlights ? 1u : 0u;
     if (highlights) {
-        params[46] = uint32_t(kParamHeader + shadingWords);
+        params[46] = uint32_t(kParamHeader);
         params[47] = params[46] + uint32_t(maskCells);
         params[48] = params[47] + uint32_t(maskCells);
         params[49] = params[48] + uint32_t(partialWords);
@@ -235,10 +214,6 @@ void FilPipeline::upload(const RawPlane& raw, const BayerRaster& raster, const R
         params[51] = groupY;
     }
     params[kMaxBayer] = floatWord(1.0f);
-    if (shadingWords != 0) {
-        std::memcpy(params + kParamHeader, raw.shading.gains.data(), raw.shading.gains.size() * sizeof(float));
-        uploadAxes(params + kParamHeader + raw.shading.gains.size(), raster, raw.shading);
-    }
     buffers_->params.flush();
 }
 
@@ -272,11 +247,11 @@ void FilPipeline::record(VkCommandBuffer command, VkQueryPool timestamps) const 
 const Buffer& FilPipeline::bayer() const { return buffers_->bayer; }
 const Buffer& FilPipeline::parameters() const { return buffers_->params; }
 
-SingleBayerVulkan FilPipeline::readReport(float shadingHeadroom) const {
+SingleBayerVulkan FilPipeline::readReport() const {
     buffers_->params.invalidate();
     const auto* params = static_cast<const uint32_t*>(buffers_->params.mapped());
     SingleBayerVulkan result;
-    result.headroom = wordFloat(params[kMaxBayer]) * shadingHeadroom;
+    result.headroom = wordFloat(params[kMaxBayer]);
     result.saturatedPhotosites = static_cast<int>(params[kSaturatedCount]);
     return result;
 }

@@ -1,0 +1,17 @@
+SM8550
+shell CPU affinity
+Cpus_allowed_list:	0-7
+FastRPC device nodes
+crw-r--r-- 1 system system 475,   1 1970-03-19 10:12 /dev/adsprpc-smd-secure
+crw-rw-r-- 1 system system 475,   0 1970-03-19 10:12 /dev/adsprpc-smd
+Vendor QAIRT and FastRPC libraries
+/vendor/lib64/libadsprpc.so
+/vendor/lib64/libcdsprpc.so
+/vendor/lib64/libmdsprpc.so
+/vendor/lib64/libsdsprpc.so
+Public libraries
+/vendor/etc/public.libraries.txt:libadsprpc.so
+/vendor/etc/public.libraries.txt:libcdsprpc.so
+/vendor/etc/public.libraries.txt:libsdsprpc.so
+Thermal state
+Thermal Status: 0

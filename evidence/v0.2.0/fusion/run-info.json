@@ -1,0 +1,15 @@
+{
+  "device": "2211133C",
+  "android": "16",
+  "soc": "SM8550",
+  "fixtures": {},
+  "builds": {
+    "baseline": "33548a5a7c9d39ed1ea9399c162c4587350e44bcdd5ae652499a7c9698baafce",
+    "fusion": "c5ea977d354035c61bac5e5473b6f0a8cdfa36529ad912228460e5da18a5a8c8"
+  },
+  "blocks": 2,
+  "runsPerBlock": 10,
+  "discardPerBlock": 2,
+  "waitPolicy": null,
+  "temperatures": []
+}

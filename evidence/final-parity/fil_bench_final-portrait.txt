@@ -1,0 +1,5 @@
+FIL_OFF portrait values=12582912 max=0.000000060 mean=0.000000000 above_1e-5=0 above_one=0
+FIL_CPU_GPU portrait values=12582912 max=0.000000954 mean=0.000000001 above_1e-5=0 above_one=89633
+FIL_ON_OFF portrait values=12582912 max=0.960286975 mean=0.006721865 above_1e-5=89633 above_one=89633
+RGB portrait backend=1 values=37748736 max=0.003036781 mean=0.000000024 above_1e-5=162 above_one=550992
+RGB portrait backend=4 values=37748736 max=0.002269492 mean=0.000000047 above_1e-5=10393 above_one=550992

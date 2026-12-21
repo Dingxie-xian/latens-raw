@@ -1,0 +1,11 @@
+"name","runs","average_ms","min_ms","max_ms"
+"Flash shutter to linear RGB",8,553.430000,471.530000,690.440000
+"RawPipeline.singleToLinearRgb",8,333.110000,268.880000,451.200000
+"Flash single RAW to linear RGB",8,331.360000,267.980000,443.190000
+"Flash FIL Vulkan develop",8,189.960000,149.730000,285.250000
+"Flash chroma denoise",8,131.040000,109.390000,194.980000
+"Flash CPU RCD",8,127.340000,115.410000,166.740000
+"FIL Vulkan submit/wait",8,44.830000,30.960000,51.910000
+"FIL Vulkan upload/setup",8,14.450000,1.360000,101.480000
+"Flash linear color transform",8,10.180000,8.130000,14.320000
+"FIL Vulkan readback",8,0.000000,0.000000,0.010000

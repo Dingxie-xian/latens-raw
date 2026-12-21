@@ -1,0 +1,41 @@
+{
+  "normal": {
+    "directory": "E:\\flash\\research\\highlight-reconstruction\\mobile-single-frame\\fixtures\\normal",
+    "frame": {
+      "file": "frame.raw16",
+      "bytes": 25165824,
+      "sha256": "675b4fc1cc073982ea2f7e8f296fd6ea2f7ae50af09ebf1f9ec0e13d7ff6b63d"
+    },
+    "metadata": {
+      "file": "meta.txt",
+      "sha256": "fe07a9ca84f454d159c1b4683b294a469080809aef8a88deb0bbe4b79e0154b5",
+      "header": "4096 3072 800 1023"
+    }
+  },
+  "portrait": {
+    "directory": "E:\\flash\\research\\highlight-reconstruction\\mobile-single-frame\\fixtures\\portrait",
+    "frame": {
+      "file": "frame.raw16",
+      "bytes": 25165824,
+      "sha256": "b7988aaaaed46c530de169561d6e7a0ed8b9070a6dc7ecd31f92b68da0f83b0f"
+    },
+    "metadata": {
+      "file": "meta.txt",
+      "sha256": "623cc8cdbf208028134aa20bd5ca0f0879a8c69cb7ce10fcf13c9986072bb653",
+      "header": "4096 3072 1250 1023"
+    }
+  },
+  "extreme": {
+    "directory": "E:\\flash\\research\\highlight-reconstruction\\mobile-single-frame\\fixtures\\extreme",
+    "frame": {
+      "file": "frame.raw16",
+      "bytes": 25165824,
+      "sha256": "457535ba68be136e519bad2498166f2370a8719cbec60a5c117929efa7c763bc"
+    },
+    "metadata": {
+      "file": "meta.txt",
+      "sha256": "e387c989db4566c75c25dff431a55af54811825ee9793b269a1fa87f1ae8cc54",
+      "header": "4096 3072 640 1023"
+    }
+  }
+}

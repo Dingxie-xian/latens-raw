@@ -1,0 +1,79 @@
+{
+  "device": "2211133C",
+  "android": "16",
+  "soc": "SM8550",
+  "fixtures": {
+    "all_clipped": {
+      "meta.txt": "52ac11c16bb23a717ab6ec13d2ec0c94197e33fceb7e8dd9004d31e074ee3f34",
+      "frame.raw16": "5f44870611a34a9aaf2e83b5ed8f465b65791278797e8282e844fba7ae4c5564"
+    },
+    "edge_bggr": {
+      "meta.txt": "81d2ebda0159805177d284ffae5e814227e91f04a6afbdbd4ced8b8b811c6562",
+      "frame.raw16": "4a67a9e27c52b7facd5d43432e23b31477afcbd54d424afd43c2a6c48a76cd95"
+    },
+    "edge_gbrg": {
+      "meta.txt": "430c42a57b87af0d4eb2e28d4dfe18e22347a8a08e9951ceb3df5fc7c925a5ef",
+      "frame.raw16": "c0f49f8e427d72a2d11ef38362f3f51708053bf1c9de3e91d64205f2ac18c682"
+    },
+    "edge_grbg": {
+      "meta.txt": "5bc66034fe0340348c2cf434399cd22867a2d0d8c313d82383e497863c22208b",
+      "frame.raw16": "9bc86cdfe67f6a33652abf2ce776fc2b07d9560392f8131dbe6b97a9ddfc79c5"
+    },
+    "edge_rggb": {
+      "meta.txt": "464ec3c41f75898c24b845795b173dcb8a57ff74f45b88659128d007935ee5fa",
+      "frame.raw16": "04cca8a971804807efe3d6e7f791da3185e608f3d67a239ce324a68a45f224d3"
+    },
+    "minimum_bayer": {
+      "meta.txt": "364178e948b1f96dbb29ab9bdc7e07719255111d8effbdef9ffdb09e554c9276",
+      "frame.raw16": "8e616a84463642221cbe6ef99eae7bf6b2a622c762789ba01d98a98b9e5d90dc"
+    },
+    "near_black": {
+      "meta.txt": "52ac11c16bb23a717ab6ec13d2ec0c94197e33fceb7e8dd9004d31e074ee3f34",
+      "frame.raw16": "e31d1c48012f5c00fc8c129474d77e2b8710495c32268d5a661c4dda62aa6421"
+    },
+    "odd_contiguous_16": {
+      "meta.txt": "06a4aa2ba6a665c6b837fe40f213b2060f1ea33b22149faea06c4ee6c33890a2",
+      "frame.raw16": "d619b17fc703f82b7be244ea320b9e0b03e21c89907efa89bdadc1509749774a"
+    },
+    "odd_crop_stride": {
+      "meta.txt": "f2b1179857aab02b184090cee0882f90dab3bbff60bc5b35d67e9510ccc237f5",
+      "frame.raw16": "f75300a5efd5804356bd285750ef66408cc0739eaeb1a6d642870a15a5312c7d"
+    },
+    "red_clipped": {
+      "meta.txt": "52ac11c16bb23a717ab6ec13d2ec0c94197e33fceb7e8dd9004d31e074ee3f34",
+      "frame.raw16": "117fc98e38eb7337b0d26c903c7eb77dc19c11697627977f9ce7315e72f1c03e"
+    },
+    "tile-bggr": {
+      "meta.txt": "1e34c6e9c26555014894d302b60cd797066efcf1218a2dc9d21f1eace899e609",
+      "frame.raw16": "3bcf694fd950b93ee21dc13fa8f0a36ad3e32cea0ee6d4dbfa8308a4f4a93ff2"
+    },
+    "tile-gbrg": {
+      "meta.txt": "11793eacd31652d717f803c617f683ccb0d74c2927b3efcee80b9478e06e4fca",
+      "frame.raw16": "5c301f34b60222862a81063c4eb458c5f88684f3932c2df81c49f43866bcf227"
+    },
+    "tile-grbg": {
+      "meta.txt": "84684b3819c2f2f53b66d5d29bf1cf1bc7813f4bc35ef8f498da952dc26426a6",
+      "frame.raw16": "e302495434f71a56181f0f33a5191b7332a9bd6e40c92816a19a58f7c2a1dcc0"
+    },
+    "tile-rggb": {
+      "meta.txt": "b1c51f3978004cda2b52cf8b7e3fd7720fac69609f885910c45c1c470f03a51d",
+      "frame.raw16": "52728808cb6bb7c26eb05f1da8a1a00f75e75505d7a2ef1725231684c8a6603e"
+    },
+    "unclipped": {
+      "meta.txt": "52ac11c16bb23a717ab6ec13d2ec0c94197e33fceb7e8dd9004d31e074ee3f34",
+      "frame.raw16": "835001c5fdeed38d9abab6c4da8b7d23581ab518305de3402301f3644ce52554"
+    }
+  },
+  "builds": {
+    "v010": "12805e512294771feb9ed8137c93b2dd4bbfde2902e66889432297013c1d46c8",
+    "v020": "489d6b36f9e9b485647dbfc3d93c352250e8daf9dbe37aafc22d7146e82eddaa"
+  },
+  "blocks": 2,
+  "runsPerBlock": 10,
+  "discardPerBlock": 2,
+  "waitPolicy": null,
+  "restMs": 40,
+  "temperatures": [],
+  "highlights": true,
+  "lensShading": true
+}

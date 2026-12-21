@@ -1,349 +1,498 @@
+// Chroma-only denoise ported to CPU from rawr's ChromaDenoise (adityawarmanfw/rawr,
+// native/raw_denoise: ChromaDenoise.cpp + shaders/chroma_*.comp/glsl, GPL-3.0-only).
+// The GPU passes are fused into one half-resolution pass sequence: the half-resolution
+// variance-stabilised (U', V', Y') plane, six a-trous scales with locally adaptive Wiener
+// shrinkage, then a full-resolution luma-guided upsample that never changes the pixel's
+// linear luma. Camera2 lens-shading gains are applied after this stage, so g = 1 here.
 #include "chroma_denoise.h"
 
 #include "raw_parallel.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <limits>
-
-#if defined(__aarch64__) && defined(__ARM_NEON) && !defined(RAWPIPELINE_FORCE_SCALAR_CHROMA)
-#include <arm_neon.h>
-#define RAWPIPELINE_NEON_CHROMA 1
-#endif
+#include <vector>
 
 namespace flash::rawpipeline {
 namespace {
 
-constexpr int cellSize = 4;
-constexpr float chromaFloor = 0.040f;
-constexpr float redLuma = 0.2126f;
-constexpr float greenLuma = 0.7152f;
-constexpr float blueLuma = 0.0722f;
+constexpr int kScales = 6;
+// rawr ChromaParams defaults, with the coarse-band threshold multiplier (lumaThreshold)
+// set to 1 instead of 1000: the 1000 setting discards the mid/coarse chroma detail (bands
+// 3-6), which is the colour variation skin shading relies on.
+constexpr float kThreshold = 1.0f;
+constexpr float kChromaEdge = 0.2f;
+constexpr float kGuideEdge = 1.0f;
+constexpr float kUpsampleEdge = 30.0f;
+constexpr float kLumaThreshold = 1.0f;
+// rawr chroma_final luma-reference branch: negative = Wiener-gated luma reference (rawr default).
+constexpr float kKeepReal = 36.0f;
+constexpr float kLumaFine = 2.0f;
 
-float luminance(float red, float green, float blue) {
-    return redLuma * red + greenLuma * green + blueLuma * blue;
+constexpr float kInvSqrt2 = 0.70710678118654752f;
+constexpr float kInvSqrt3 = 0.57735026918962576f;
+constexpr float kInvSqrt6 = 0.40824829046386302f;
+
+constexpr float kSigU[kScales] = {0.294f, 0.149f, 0.075f, 0.038f, 0.020f, 0.011f};
+constexpr float kSigV[kScales] = {0.247f, 0.120f, 0.059f, 0.030f, 0.016f, 0.008f};
+constexpr float kLowU = 0.017f;
+constexpr float kLowV = 0.010f;
+constexpr float kFineU = 0.23f;
+constexpr float kFineV = 0.22f;
+constexpr float kFineY = 0.96f;
+constexpr float kClipFadeLo = 0.15f;
+constexpr float kClipFadeHi = 0.30f;
+constexpr float kInvSqrt2Pi = 0.3989422804f;
+
+constexpr float kB3[5] = {1.0f / 16.0f, 4.0f / 16.0f, 6.0f / 16.0f, 4.0f / 16.0f, 1.0f / 16.0f};
+
+struct Rgb {
+    float r, g, b;
+};
+
+struct Plane {
+    float u, v, y;
+};
+
+struct HalfMean {
+    float r, g, b, zero;
+};
+
+float clampf(float value, float low, float high) {
+    return std::min(std::max(value, low), high);
 }
 
-float smooth(float low, float high, float value) {
-    const float t = std::clamp((value - low) / (high - low), 0.0f, 1.0f);
+float smoothstep(float low, float high, float value) {
+    const float t = clampf((value - low) / (high - low), 0.0f, 1.0f);
     return t * t * (3.0f - 2.0f * t);
 }
 
-float colorDistance(Chroma first, Chroma second) {
-    return std::max(std::abs(first.cr - second.cr), std::abs(first.cb - second.cb));
+float levelVariance(int scale) {
+    float u = kLowU * kLowU;
+    float v = kLowV * kLowV;
+    for (int j = scale; j < kScales; ++j) {
+        u += kSigU[j] * kSigU[j];
+        v += kSigV[j] * kSigV[j];
+    }
+    return 0.5f * (u + v);
 }
 
-Chroma interpolate(Chroma first, Chroma second, float t) {
-    return {first.cr + (second.cr - first.cr) * t, first.cb + (second.cb - first.cb) * t};
-}
+// Offline VST/axes helpers: white balance scales the noise model and the signal together,
+// matching rawr's chroma_common.glsl.
+struct Transform {
+    float noiseA;
+    float noiseB;
+    std::array<float, 3> wb;
 
-float chromaTolerance(float luma, float isoStrength) {
-    return 0.19f + 0.23f * (1.0f - smooth(0.075f, 0.28f, luma)) + 0.05f * isoStrength;
-}
+    float vstForward(float x, int channel) const {
+        const float w = wb[channel];
+        const float ap = noiseA * w;
+        const float bp = noiseB * w * w;
+        const float z = x * w;
+        return 2.0f * std::sqrt(std::max(z / ap + bp / (ap * ap), 0.0f));
+    }
 
-float guideWeight(float firstY, float secondY, float colorDifference, float colorTolerance) {
-    const float lumaDistance = (firstY - secondY) / (0.011f + 0.10f * std::max(firstY, secondY));
-    const float colorEdge = std::max(0.0f, colorDifference - colorTolerance) * 11.0f;
-    return 1.0f / (1.0f + lumaDistance * lumaDistance + colorEdge * colorEdge);
-}
-
-#ifdef RAWPIPELINE_NEON_CHROMA
-using Four = float32x4_t;
-
-struct FourChroma {
-    Four cr;
-    Four cb;
+    float vstInverse(float v, int channel) const {
+        const float w = wb[channel];
+        const float ap = noiseA * w;
+        const float bp = noiseB * w * w;
+        const float z = ap * v * v * 0.25f - bp / ap;
+        return z / w;
+    }
 };
 
-Four constant(float x) {
-    return vdupq_n_f32(x);
+Plane toAxes(float r, float g, float b) {
+    return {(r - b) * kInvSqrt2, (2.0f * g - r - b) * kInvSqrt6, (r + g + b) * kInvSqrt3};
 }
 
-Four smoothFour(Four low, Four high, Four value) {
-    const Four t = vminq_f32(constant(1.0f),
-                            vmaxq_f32(constant(0.0f), vdivq_f32(vsubq_f32(value, low), vsubq_f32(high, low))));
-    return vmulq_f32(vmulq_f32(t, t), vfmaq_n_f32(constant(3.0f), t, -2.0f));
+Rgb fromAxes(float u, float v, float y) {
+    const float base = y * kInvSqrt3;
+    return {base + u * kInvSqrt2 - v * kInvSqrt6, base + 2.0f * v * kInvSqrt6,
+            base - u * kInvSqrt2 - v * kInvSqrt6};
 }
 
-Four lerpFour(Four from, Four to, Four weight) {
-    return vfmaq_f32(from, vsubq_f32(to, from), weight);
+// rawr chroma_common.glsl: Abramowitz-Stegun erf approximation and black-clip bias solve.
+float erfApprox(float x) {
+    const float t = 1.0f / (1.0f + 0.3275911f * std::abs(x));
+    float y = 1.0f - (((((1.061405429f * t - 1.453152027f) * t + 1.421413741f) * t - 0.284496736f) * t +
+                       0.254829592f) * t) * std::exp(-x * x);
+    return x < 0.0f ? -y : y;
 }
 
-Four colorDistanceFour(FourChroma first, FourChroma second) {
-    return vmaxq_f32(vabdq_f32(first.cr, second.cr), vabdq_f32(first.cb, second.cb));
+float clippedMean(float mu, float a, float b) {
+    const float sigma = std::sqrt(std::max(a * std::max(mu, 0.0f) + b, 1e-12f));
+    const float z = mu / sigma;
+    return mu * 0.5f * (1.0f + erfApprox(z * kInvSqrt2)) + sigma * kInvSqrt2Pi * std::exp(-0.5f * z * z);
 }
 
-bool finiteRgb(const float32x4x3_t& rgb) {
-    const auto limit = constant(std::numeric_limits<float>::max());
-    const auto rg = vandq_u32(vcleq_f32(vabsq_f32(rgb.val[0]), limit), vcleq_f32(vabsq_f32(rgb.val[1]), limit));
-    return vminvq_u32(vandq_u32(rg, vcleq_f32(vabsq_f32(rgb.val[2]), limit))) != 0;
-}
-#endif
-
-}  // namespace
-
-ChromaDenoise::AxisSample ChromaDenoise::locate(int pixel, int gridSize) {
-    const float gridPosition = std::clamp((pixel + 0.5f) / cellSize - 0.5f, 0.0f, float(gridSize - 1));
-    const int first = static_cast<int>(gridPosition);
-    return {first, std::min(first + 1, gridSize - 1), gridPosition - first};
+float clipBiasDelta(float m, float a, float b) {
+    float mu = m;
+    for (int i = 0; i < 10; ++i) {
+        const float sigma = std::sqrt(std::max(a * std::max(mu, 0.0f) + b, 1e-12f));
+        const float phi = 0.5f * (1.0f + erfApprox(mu / sigma * kInvSqrt2));
+        mu = std::max(mu + (m - clippedMean(mu, a, b)) / std::max(phi, 0.15f), 0.0f);
+    }
+    return mu - m;
 }
 
-ChromaDenoise::ChromaDenoise(const std::vector<float>& rgb, int width, int height, float iso)
-    : width_((width + cellSize - 1) / cellSize),
-      height_((height + cellSize - 1) / cellSize),
-      isoStrength_(std::clamp(std::log2(std::max(iso, 100.0f) / 100.0f) / 5.0f, 0.0f, 1.0f)),
-      cells_(size_t(width_) * height_),
-      filtered_(cells_.size()),
-      guideEdges_(cells_.size()),
-      columns_(width),
-      rows_(height) {
-    std::vector<Chroma> source(cells_.size());
-    [[maybe_unused]] const int workers = rawWorkers(size_t(width) * height);
+int clampIndex(int value, int high) {
+    return std::min(std::max(value, 0), high);
+}
+
+// exp2 of a non-positive value (rawr only uses exp2(-max(e, 0)) and the
+// luma-guided upsample weight exp2(-dg^2 * ku)). The exponent field gives
+// 2^floor(x) * (1 + fraction); the mantissa correction brings the relative
+// error under 0.7% without a libm call per tap.
+float fastExp2(float x) {
+    const float clamped = std::max(x, -126.0f);
+    union {
+        uint32_t i;
+        float f;
+    } value;
+    value.i = uint32_t(int((clamped + 127.0f) * 8388608.0f));
+    const float fraction = float(value.i & 0x7fffffu) * (1.0f / 8388608.0f);
+    return value.f * (1.0f + fraction * (1.0f - fraction) * -0.2288f);
+}
+
+} // namespace
+
+void denoiseChroma(
+    std::vector<float>& rgb, int width, int height, const std::array<float, 3>& whiteBalance,
+    const ChromaNoiseModel& noise
+) {
+    if (!noise.valid() || width < 2 || height < 2 ||
+        !(whiteBalance[0] > 0.0f && whiteBalance[1] > 0.0f && whiteBalance[2] > 0.0f) ||
+        rgb.size() != size_t(width) * size_t(height) * 3 || width > std::numeric_limits<int>::max() - 1 ||
+        height > std::numeric_limits<int>::max() - 1) {
+        return;
+    }
+    const int hw = (width + 1) / 2;
+    const int hh = (height + 1) / 2;
+    const size_t halfCount = size_t(hw) * size_t(hh);
+    const size_t fullCount = size_t(width) * size_t(height);
+    [[maybe_unused]] const int workers = rawWorkers(fullCount);
+    const Transform transform{noise.a, noise.b, whiteBalance};
+
+    std::vector<Plane> fine(halfCount);
+    std::vector<Plane> coarse(halfCount);
+    std::vector<Plane> accum(halfCount);
+    std::vector<float> confidence(halfCount, 1.0f);
+    std::vector<HalfMean> mean;
+
+    // ---- chroma_mean + chroma_bias: black-clip bias correction (single frames only) ----
+    {
+        mean.resize(halfCount);
+        #pragma omp parallel for schedule(static) num_threads(workers) if(workers > 1)
+        for (int y = 0; y < hh; ++y) {
+            for (int x = 0; x < hw; ++x) {
+                const int px = std::min(x * 2, width - 1);
+                const int py = std::min(y * 2, height - 1);
+                const int px1 = std::min(px + 1, width - 1);
+                const int py1 = std::min(py + 1, height - 1);
+                HalfMean value{};
+                const int xs[2] = {px, px1};
+                const int ys[2] = {py, py1};
+                for (int j = 0; j < 2; ++j) {
+                    for (int i = 0; i < 2; ++i) {
+                        const float* pixel = rgb.data() + (size_t(ys[j]) * width + xs[i]) * 3;
+                        value.r += pixel[0];
+                        value.g += pixel[1];
+                        value.b += pixel[2];
+                        value.zero += float(pixel[0] <= 0.0f) + float(pixel[1] <= 0.0f) + float(pixel[2] <= 0.0f);
+                    }
+                }
+                value.r *= 0.25f;
+                value.g *= 0.25f;
+                value.b *= 0.25f;
+                value.zero /= 12.0f;
+                mean[size_t(y) * hw + x] = value;
+            }
+        }
+        constexpr float kGaussianDenominator = 2.0f * 1.6f * 1.6f;
+        std::array<float, 49> gaussian{};
+        float totalGaussian = 0.0f;
+        for (int j = -3; j <= 3; ++j) {
+            for (int i = -3; i <= 3; ++i) {
+                const float w = std::exp(-float(i * i + j * j) / kGaussianDenominator);
+                gaussian[size_t((j + 3) * 7 + i + 3)] = w;
+                totalGaussian += w;
+            }
+        }
+        #pragma omp parallel for schedule(static) num_threads(workers) if(workers > 1)
+        for (int y = 0; y < hh; ++y) {
+            for (int x = 0; x < hw; ++x) {
+                float ar = 0.0f, ag = 0.0f, ab = 0.0f, az = 0.0f;
+                for (int j = -3; j <= 3; ++j) {
+                    const int yy = clampIndex(y + j * 2, hh - 1);
+                    for (int i = -3; i <= 3; ++i) {
+                        const int xx = clampIndex(x + i * 2, hw - 1);
+                        const float w = gaussian[size_t((j + 3) * 7 + i + 3)];
+                        const auto& m = mean[size_t(yy) * hw + xx];
+                        ar += w * m.r;
+                        ag += w * m.g;
+                        ab += w * m.b;
+                        az += w * m.zero;
+                    }
+                }
+                const float weightSum = totalGaussian;
+                ar /= weightSum;
+                ag /= weightSum;
+                ab /= weightSum;
+                az /= weightSum;
+                const float gate = smoothstep(0.0f, 0.02f, az);
+                Rgb delta{};
+                if (gate > 0.0f) {
+                    delta.r = clipBiasDelta(ar, noise.a, noise.b) * gate;
+                    delta.g = clipBiasDelta(ag, noise.a, noise.b) * gate;
+                    delta.b = clipBiasDelta(ab, noise.a, noise.b) * gate;
+                }
+                const size_t index = size_t(y) * hw + x;
+                // Reuse the fine plane for the clip-bias delta until chroma_pre writes it.
+                fine[index] = {delta.r, delta.g, delta.b};
+                confidence[index] = 1.0f - smoothstep(kClipFadeLo, kClipFadeHi, az);
+            }
+        }
+        // The clip-bias correction is added to the source pixels once; every later pass reads
+        // the corrected values (the GPU applies it on every load instead).
+        #pragma omp parallel for schedule(static) num_threads(workers) if(workers > 1)
+        for (int y = 0; y < height; ++y) {
+            const size_t halfRow = size_t(y / 2) * hw;
+            for (int x = 0; x < width; ++x) {
+                const Plane& delta = fine[halfRow + size_t(x / 2)];
+                float* pixel = rgb.data() + (size_t(y) * width + x) * 3;
+                pixel[0] += delta.u;
+                pixel[1] += delta.v;
+                pixel[2] += delta.y;
+            }
+        }
+        std::vector<HalfMean>().swap(mean);
+    }
+
+    // ---- chroma_pre: half-resolution VST (U', V', Y') and the noisy luma reference ----
     #pragma omp parallel for schedule(static) num_threads(workers) if(workers > 1)
-    for (int y = 0; y < height_; ++y) {
-        const int firstY = y * cellSize;
-        const int lastY = std::min(firstY + cellSize, height);
-        for (int x = 0; x < width_; ++x) {
-            const int firstX = x * cellSize;
-            const int lastX = std::min(firstX + cellSize, width);
-            float red = 0.0f;
-            float green = 0.0f;
-            float blue = 0.0f;
-            for (int row = firstY; row < lastY; ++row) {
-                const auto* pixel = rgb.data() + (size_t(row) * width + firstX) * 3;
-                for (int col = firstX; col < lastX; ++col, pixel += 3) {
-                    red += pixel[0];
-                    green += pixel[1];
-                    blue += pixel[2];
+    for (int y = 0; y < hh; ++y) {
+        for (int x = 0; x < hw; ++x) {
+            const int px = std::min(x * 2, width - 1);
+            const int py = std::min(y * 2, height - 1);
+            const int px1 = std::min(px + 1, width - 1);
+            const int py1 = std::min(py + 1, height - 1);
+            const int xs[2] = {px, px1};
+            const int ys[2] = {py, py1};
+            Plane sum{0.0f, 0.0f, 0.0f};
+            for (int j = 0; j < 2; ++j) {
+                for (int i = 0; i < 2; ++i) {
+                    const float* pixel = rgb.data() + (size_t(ys[j]) * width + xs[i]) * 3;
+                    const Plane axes = toAxes(
+                        transform.vstForward(pixel[0], 0), transform.vstForward(pixel[1], 1),
+                        transform.vstForward(pixel[2], 2)
+                    );
+                    sum.u += axes.u;
+                    sum.v += axes.v;
+                    sum.y += axes.y;
                 }
             }
-            const float scale = 1.0f / ((lastX - firstX) * (lastY - firstY));
-            const float luma = luminance(red, green, blue) * scale;
-            const float guideLuma = std::max(luma, 0.0f);
-            const float normalization = 1.0f / (guideLuma + chromaFloor);
-            const Chroma chroma{(red * scale - luma) * normalization, (blue * scale - luma) * normalization};
-            const int index = y * width_ + x;
-            cells_[index] = {guideLuma, chroma};
-            source[index] = chroma;
+            const size_t index = size_t(y) * hw + x;
+            const float conf = confidence[index];
+            fine[index] = {sum.u * 0.25f * conf, sum.v * 0.25f * conf, sum.y * 0.25f};
+            accum[index] = {0.0f, 0.0f, sum.y * 0.25f};
         }
     }
-    // Estimate color at increasing scales using the same luma and color edges at every pass.
-    const int coarsestStep = iso >= 400.0f ? 8 : 4;
-    for (int step = 1; step <= coarsestStep; step *= 2) {
-        filterScale(step, source, filtered_);
-        source.swap(filtered_);
-    }
-    // Keep the final ping-pong buffer; no third copy of the filtered colors.
-    filtered_.swap(source);
-    #pragma omp parallel for schedule(static) num_threads(workers) if(workers > 1)
-    for (int y = 0; y < height_; ++y) {
-        const int below = std::min(y + 1, height_ - 1) * width_;
-        for (int x = 0; x < width_; ++x) {
-            const int right = std::min(x + 1, width_ - 1);
-            const int index = y * width_ + x;
-            const auto& tl = cells_[index];
-            const auto& tr = cells_[y * width_ + right];
-            const auto& bl = cells_[below + x];
-            const auto& br = cells_[below + right];
-            const float lowY = std::min({tl.luma, tr.luma, bl.luma, br.luma});
-            const float highY = std::max({tl.luma, tr.luma, bl.luma, br.luma});
-            const float colorRange = std::max({
-                colorDistance(tl.guide, tr.guide), colorDistance(tl.guide, bl.guide),
-                colorDistance(tl.guide, br.guide)
-            });
-            guideEdges_[index] = highY - lowY > 0.011f + 0.08f * lowY ||
-                colorRange > 0.55f * chromaTolerance(lowY, isoStrength_);
-        }
-    }
-    for (int x = 0; x < width; ++x) columns_[x] = locate(x, width_);
-    for (int y = 0; y < height; ++y) rows_[y] = locate(y, height_);
-}
 
-void ChromaDenoise::filterScale(int step, const std::vector<Chroma>& input, std::vector<Chroma>& output) const {
-    [[maybe_unused]] const int workers = rawWorkers(columns_.size() * rows_.size());
-    #pragma omp parallel for schedule(static) num_threads(workers) if(workers > 1)
-    for (int y = 0; y < height_; ++y) {
-        const int above = std::max(y - step, 0) * width_;
-        const int below = std::min(y + step, height_ - 1) * width_;
-        const int row = y * width_;
-        for (int x = 0; x < width_; ++x) {
-            const int center = row + x;
-            const auto& guide = cells_[center];
-            const float tolerance = chromaTolerance(guide.luma, isoStrength_);
-            const int neighbors[] = {
-                row + std::max(x - step, 0), row + std::min(x + step, width_ - 1), above + x, below + x
-            };
-            float weightSum = 2.0f;
-            Chroma sum{2.0f * input[center].cr, 2.0f * input[center].cb};
-            for (int neighbor : neighbors) {
-                const auto& adjacent = cells_[neighbor];
-                const float weight = guideWeight(guide.luma, adjacent.luma,
-                                                 colorDistance(guide.guide, adjacent.guide), tolerance);
-                weightSum += weight;
-                sum.cr += weight * input[neighbor].cr;
-                sum.cb += weight * input[neighbor].cb;
+    // The final pass only needs the noisy half-resolution Y' (fine-band reference).
+    std::vector<float> noisyY(halfCount);
+    for (size_t i = 0; i < halfCount; ++i) noisyY[i] = accum[i].y;
+
+    // ---- six a-trous scales + Wiener shrinkage of the chroma detail layers ----
+    for (int s = 0; s < kScales; ++s) {
+        const int mult = 1 << s;
+        const float invL2 = 1.0f / levelVariance(s);
+        #pragma omp parallel for schedule(static) num_threads(workers) if(workers > 1)
+        for (int y = 0; y < hh; ++y) {
+            for (int x = 0; x < hw; ++x) {
+                const Plane center = fine[size_t(y) * hw + x];
+                float weightSum = 0.0f;
+                Plane sum{0.0f, 0.0f, 0.0f};
+                for (int jj = 0; jj < 5; ++jj) {
+                    const int yy = clampIndex(y + mult * (jj - 2), hh - 1);
+                    for (int ii = 0; ii < 5; ++ii) {
+                        const int xx = clampIndex(x + mult * (ii - 2), hw - 1);
+                        const Plane sample = fine[size_t(yy) * hw + xx];
+                        const float du = center.u - sample.u;
+                        const float dv = center.v - sample.v;
+                        const float dy = center.y - sample.y;
+                        const float e = (du * du + dv * dv) * invL2 * kChromaEdge + dy * dy * kGuideEdge - 9.0f;
+                        const float w = kB3[jj] * kB3[ii] * (e > 20.0f ? 0.0f : fastExp2(-std::max(e, 0.0f)));
+                        weightSum += w;
+                        sum.u += w * sample.u;
+                        sum.v += w * sample.v;
+                        sum.y += w * sample.y;
+                    }
+                }
+                coarse[size_t(y) * hw + x] = {sum.u / weightSum, sum.v / weightSum, sum.y / weightSum};
             }
-            const float inverse = 1.0f / weightSum;
-            output[center] = {sum.cr * inverse, sum.cb * inverse};
         }
-    }
-}
-
-Chroma ChromaDenoise::apply(int x, int y, float luma, Chroma original) const {
-    const auto column = columns_[x];
-    const auto row = rows_[y];
-    const int top = row.first * width_;
-    const int bottom = row.second * width_;
-    const float normalization = 1.0f / (luma + chromaFloor);
-    const Chroma normalized{original.cr * normalization, original.cb * normalization};
-    const float tolerance = chromaTolerance(luma, isoStrength_);
-    const int index = top + column.first;
-    Chroma average;
-    if (guideEdges_[index]) {
-        const int indices[] = {index, top + column.second, bottom + column.first, bottom + column.second};
-        const float spatial[] = {
-            (1.0f - column.fraction) * (1.0f - row.fraction), column.fraction * (1.0f - row.fraction),
-            (1.0f - column.fraction) * row.fraction, column.fraction * row.fraction
-        };
-        float weightSum = 0.0f;
-        Chroma sum{};
-        const float inverseLumaTolerance = 1.0f / (0.011f + 0.10f * luma);
-        for (int i = 0; i < 4; ++i) {
-            const auto& cell = cells_[indices[i]];
-            const float lumaDistance = (luma - cell.luma) * inverseLumaTolerance;
-            const float colorEdge = 11.0f * std::max(0.0f, colorDistance(normalized, cell.guide) - tolerance);
-            const float weight = spatial[i] / (1.0f + lumaDistance * lumaDistance + colorEdge * colorEdge);
-            weightSum += weight;
-            sum.cr += weight * filtered_[indices[i]].cr;
-            sum.cb += weight * filtered_[indices[i]].cb;
+        const int step = std::max(1, mult / 2);
+        const float invSigU = 1.0f / kSigU[s];
+        const float invSigV = 1.0f / kSigV[s];
+        const float kk = kThreshold * (s >= 2 ? kLumaThreshold : 1.0f);
+        const bool last = s == kScales - 1;
+        #pragma omp parallel for schedule(static) num_threads(workers) if(workers > 1)
+        for (int y = 0; y < hh; ++y) {
+            for (int x = 0; x < hw; ++x) {
+                const size_t index = size_t(y) * hw + x;
+                const float du = fine[index].u - coarse[index].u;
+                const float dv = fine[index].v - coarse[index].v;
+                float energy = 0.0f;
+                float weightSum = 0.0f;
+                for (int j = -2; j <= 2; ++j) {
+                    const int yy = clampIndex(y + j * step, hh - 1);
+                    for (int i = -2; i <= 2; ++i) {
+                        const int xx = clampIndex(x + i * step, hw - 1);
+                        const size_t q = size_t(yy) * hw + xx;
+                        const float qu = (fine[q].u - coarse[q].u) * invSigU;
+                        const float qv = (fine[q].v - coarse[q].v) * invSigV;
+                        const float w = (std::abs(i) == 2 || std::abs(j) == 2) ? 1.0f
+                                        : ((i == 0 && j == 0) ? 3.0f : 2.0f);
+                        energy += w * 0.5f * (qu * qu + qv * qv);
+                        weightSum += w;
+                    }
+                }
+                energy /= weightSum;
+                const float gain = std::max(0.0f, 1.0f - kk * kk / std::max(energy, 1e-6f));
+                const float amountU = gain * du;
+                const float amountV = gain * dv;
+                if (last) {
+                    const float totalU = accum[index].u + amountU;
+                    const float totalV = accum[index].v + amountV;
+                    // Last scale: accum holds the final denoised plane (U', V', smooth Y').
+                    accum[index] = {coarse[index].u + totalU, coarse[index].v + totalV, coarse[index].y};
+                } else {
+                    accum[index].u += amountU;
+                    accum[index].v += amountV;
+                }
+            }
         }
-        const float inverse = 1.0f / weightSum;
-        average = {sum.cr * inverse, sum.cb * inverse};
-    } else {
-        // Flat cells can interpolate the filtered colors without a per-pixel edge search.
-        const auto above = interpolate(filtered_[index], filtered_[top + column.second], column.fraction);
-        const auto below = interpolate(filtered_[bottom + column.first],
-                                       filtered_[bottom + column.second], column.fraction);
-        average = interpolate(above, below, row.fraction);
+        fine.swap(coarse);
     }
-    const float shadow = 1.0f - smooth(0.055f, 0.31f, luma);
-    const float amount = std::min(0.97f, 0.31f + 0.57f * shadow + 0.17f * isoStrength_);
-    const float colorDetail = smooth(tolerance, tolerance + 0.34f, colorDistance(normalized, average));
-    const float blend = amount * (1.0f - 0.55f * colorDetail);
-    return {
-        original.cr + (average.cr * (luma + chromaFloor) - original.cr) * blend,
-        original.cb + (average.cb * (luma + chromaFloor) - original.cb) * blend
-    };
-}
+    std::vector<Plane>().swap(fine);
+    std::vector<Plane>().swap(coarse);
 
-#ifdef RAWPIPELINE_NEON_CHROMA
-bool ChromaDenoise::applyFour(float* pixel, int x, AxisSample row) const {
-    // A four-pixel horizontal group shares its guide cell and four neighbors.
-    const auto column = columns_[x];
-    const auto last = columns_[x + 3];
-    if (column.first != last.first || column.second != last.second) return false;
-
-    const auto rgb = vld3q_f32(pixel);
-    if (!finiteRgb(rgb)) return false;
-    // Match the ARM64 scalar contraction order. Use full-precision division.
-    const Four rg = vfmaq_n_f32(vmulq_n_f32(rgb.val[1], greenLuma), rgb.val[0], redLuma);
-    const Four luma = vfmaq_n_f32(rg, rgb.val[2], blueLuma);
-    const Four guide = vmaxq_f32(luma, constant(0.0f));
-    const FourChroma original{vsubq_f32(rgb.val[0], luma), vsubq_f32(rgb.val[2], luma)};
-    const Four brightness = vaddq_f32(guide, constant(chromaFloor));
-    const Four normalize = vdivq_f32(constant(1.0f), brightness);
-    const FourChroma normalized{vmulq_f32(original.cr, normalize), vmulq_f32(original.cb, normalize)};
-    const Four tolerance = vfmaq_n_f32(
-        vfmaq_n_f32(constant(0.19f), vsubq_f32(constant(1.0f), smoothFour(constant(0.075f), constant(0.28f), guide)),
-                    0.23f),
-        constant(isoStrength_), 0.05f);
-
-    const int top = row.first * width_;
-    const int bottom = row.second * width_;
-    const int indices[]{top + column.first, top + column.second, bottom + column.first, bottom + column.second};
-    // Float fractions of a 4-pixel cell are binary-exact. The last group can hit a clamp.
-    const float fractions[]{column.fraction, columns_[x + 1].fraction, columns_[x + 2].fraction, last.fraction};
-    const Four fx = vld1q_f32(fractions);
-    FourChroma average;
-    if (guideEdges_[indices[0]]) {
-        const Four invLumaTolerance = vdivq_f32(constant(1.0f), vfmaq_n_f32(constant(0.011f), guide, 0.10f));
-        const Four left = vsubq_f32(constant(1.0f), fx);
-        const Four spatial[]{
-            vmulq_n_f32(left, 1.0f - row.fraction), vmulq_n_f32(fx, 1.0f - row.fraction),
-            vmulq_n_f32(left, row.fraction), vmulq_n_f32(fx, row.fraction),
-        };
-        Four weightSum = constant(0.0f);
-        FourChroma sum{constant(0.0f), constant(0.0f)};
-        for (int i = 0; i < 4; ++i) {
-            const auto& cell = cells_[indices[i]];
-            const auto& filtered = filtered_[indices[i]];
-            const Four dl = vmulq_f32(vsubq_f32(guide, constant(cell.luma)), invLumaTolerance);
-            const Four dc = vmulq_n_f32(vmaxq_f32(constant(0.0f), vsubq_f32(
-                colorDistanceFour(normalized, {constant(cell.guide.cr), constant(cell.guide.cb)}), tolerance)), 11.0f);
-            const Four weight = vdivq_f32(spatial[i], vfmaq_f32(vfmaq_f32(constant(1.0f), dl, dl), dc, dc));
-            weightSum = vaddq_f32(weightSum, weight);
-            sum.cr = vfmaq_n_f32(sum.cr, weight, filtered.cr);
-            sum.cb = vfmaq_n_f32(sum.cb, weight, filtered.cb);
-        }
-        const Four inverse = vdivq_f32(constant(1.0f), weightSum);
-        average = {vmulq_f32(sum.cr, inverse), vmulq_f32(sum.cb, inverse)};
-    } else {
-        const auto sample = [&](float a, float b, float c, float d) {
-            return lerpFour(lerpFour(constant(a), constant(b), fx), lerpFour(constant(c), constant(d), fx),
-                            constant(row.fraction));
-        };
-        const auto& tl = filtered_[indices[0]];
-        const auto& tr = filtered_[indices[1]];
-        const auto& bl = filtered_[indices[2]];
-        const auto& br = filtered_[indices[3]];
-        average = {sample(tl.cr, tr.cr, bl.cr, br.cr), sample(tl.cb, tr.cb, bl.cb, br.cb)};
-    }
-    const Four shadow = vsubq_f32(constant(1.0f), smoothFour(constant(0.055f), constant(0.31f), guide));
-    const Four amount = vminnmq_f32(constant(0.97f),
-        vfmaq_n_f32(vfmaq_n_f32(constant(0.31f), shadow, 0.57f), constant(isoStrength_), 0.17f));
-    const Four detail = smoothFour(tolerance, vaddq_f32(tolerance, constant(0.34f)),
-                                   colorDistanceFour(normalized, average));
-    const Four blend = vmulq_f32(amount, vfmaq_n_f32(constant(1.0f), detail, -0.55f));
-    const Four cr = vfmaq_f32(original.cr, vfmaq_f32(vnegq_f32(original.cr), average.cr, brightness), blend);
-    const Four cb = vfmaq_f32(original.cb, vfmaq_f32(vnegq_f32(original.cb), average.cb, brightness), blend);
-    const Four green = vsubq_f32(luma, vdivq_f32(vfmaq_n_f32(vmulq_n_f32(cb, blueLuma), cr, redLuma),
-                                                constant(greenLuma)));
-    const float32x4x3_t output{{vaddq_f32(luma, cr), green, vaddq_f32(luma, cb)}};
-    if (!finiteRgb(output)) return false;
-    vst3q_f32(pixel, output);
-    return true;
-}
-#endif
-
-void ChromaDenoise::applyRow(float* row, int width, int y) const {
-    const auto scalarPixel = [&](int x) {
-        float* pixel = row + size_t(x) * 3;
-        const float luma = luminance(pixel[0], pixel[1], pixel[2]);
-        const Chroma filtered = apply(x, y, std::max(luma, 0.0f), {pixel[0] - luma, pixel[2] - luma});
-        pixel[0] = luma + filtered.cr;
-        pixel[1] = luma - (redLuma * filtered.cr + blueLuma * filtered.cb) / greenLuma;
-        pixel[2] = luma + filtered.cb;
-    };
-    int x = 0;
-#ifdef RAWPIPELINE_NEON_CHROMA
-    const auto vertical = rows_[y];
-    for (; x < std::min(2, width); ++x) scalarPixel(x);
-    for (; x <= width - 4; x += 4) {
-        if (!applyFour(row + size_t(x) * 3, x, vertical)) {
-            for (int j = 0; j < 4; ++j) scalarPixel(x + j);
-        }
-    }
-#endif
-    for (; x < width; ++x) scalarPixel(x);
-}
-
-void denoiseChroma(std::vector<float>& rgb, int width, int height, float iso) {
-    const ChromaDenoise denoise(rgb, width, height, iso);
-    [[maybe_unused]] const int workers = rawWorkers(size_t(width) * height);
+    // ---- chroma_final: fine-band luma reference and full-resolution colour ratios ----
+    std::vector<float> fineBand(fullCount);
     #pragma omp parallel for schedule(static) num_threads(workers) if(workers > 1)
     for (int y = 0; y < height; ++y) {
-        denoise.applyRow(rgb.data() + size_t(y) * width * 3, width, y);
+        const float fpY = (float(y) + 0.5f) * 0.5f - 0.5f;
+        const int iy = static_cast<int>(std::floor(fpY));
+        const float fy = fpY - float(iy);
+        for (int x = 0; x < width; ++x) {
+            const float* pixel = rgb.data() + (size_t(y) * width + x) * 3;
+            const Plane axes = toAxes(
+                transform.vstForward(pixel[0], 0), transform.vstForward(pixel[1], 1),
+                transform.vstForward(pixel[2], 2)
+            );
+            const float fpX = (float(x) + 0.5f) * 0.5f - 0.5f;
+            const int ix = static_cast<int>(std::floor(fpX));
+            const float fx = fpX - float(ix);
+            float smoothY = 0.0f;
+            for (int j = 0; j < 2; ++j) {
+                const int yy = clampIndex(iy + j, hh - 1);
+                const float wy = j == 0 ? 1.0f - fy : fy;
+                for (int i = 0; i < 2; ++i) {
+                    const int xx = clampIndex(ix + i, hw - 1);
+                    const float wx = i == 0 ? 1.0f - fx : fx;
+                    smoothY += wx * wy * noisyY[size_t(yy) * hw + xx];
+                }
+            }
+            fineBand[size_t(y) * width + x] = axes.y - smoothY;
+        }
+    }
+
+    #pragma omp parallel for schedule(static) num_threads(workers) if(workers > 1)
+    for (int y = 0; y < height; ++y) {
+        const float fpY = (float(y) + 0.5f) * 0.5f - 0.5f;
+        const int iy = static_cast<int>(std::floor(fpY));
+        const float fy = fpY - float(iy);
+        for (int x = 0; x < width; ++x) {
+            float* pixel = rgb.data() + (size_t(y) * width + x) * 3;
+            const Plane axes = toAxes(
+                transform.vstForward(pixel[0], 0), transform.vstForward(pixel[1], 1),
+                transform.vstForward(pixel[2], 2)
+            );
+            const float fpX = (float(x) + 0.5f) * 0.5f - 0.5f;
+            const int ix = static_cast<int>(std::floor(fpX));
+            const float fx = fpX - float(ix);
+            float weightSum = 0.0f, plainU = 0.0f, plainV = 0.0f, lumaSum = 0.0f;
+            float guidedU = 0.0f, guidedV = 0.0f;
+            for (int j = 0; j < 2; ++j) {
+                const int yy = clampIndex(iy + j, hh - 1);
+                const float wy = j == 0 ? 1.0f - fy : fy;
+                for (int i = 0; i < 2; ++i) {
+                    const int xx = clampIndex(ix + i, hw - 1);
+                    const float wl = (i == 0 ? 1.0f - fx : fx) * wy;
+                    const Plane r = accum[size_t(yy) * hw + xx];
+                    const float dg = axes.y - r.y;
+                    const float w = wl * fastExp2(-dg * dg * kUpsampleEdge);
+                    guidedU += w * r.u;
+                    guidedV += w * r.v;
+                    weightSum += w;
+                    plainU += wl * r.u;
+                    plainV += wl * r.v;
+                    lumaSum += wl * r.y;
+                }
+            }
+            float uvU = weightSum > 1e-4f ? guidedU / weightSum : plainU;
+            float uvV = weightSum > 1e-4f ? guidedV / weightSum : plainV;
+            const size_t halfIndex = size_t(std::min(y / 2, hh - 1)) * hw + std::min(x / 2, hw - 1);
+            const float conf = confidence[halfIndex];
+            if (kKeepReal > 0.0f) {
+                const float dcU = (axes.u - uvU) / kFineU;
+                const float dcV = (axes.v - uvV) / kFineV;
+                const float keep = smoothstep(kKeepReal, 2.25f * kKeepReal, dcU * dcU + dcV * dcV);
+                const float blend = keep * conf;
+                uvU += (axes.u - uvU) * blend;
+                uvV += (axes.v - uvV) * blend;
+            }
+            float n = 0.0f;
+            for (int j = -1; j <= 1; ++j) {
+                const int yy = clampIndex(y + j, height - 1);
+                for (int i = -1; i <= 1; ++i) {
+                    const int xx = clampIndex(x + i, width - 1);
+                    const float d = fineBand[size_t(yy) * width + xx] / kFineY;
+                    const float w = float((i == 0 ? 2 : 1) * (j == 0 ? 2 : 1));
+                    n += w * d * d;
+                }
+            }
+            n /= 16.0f;
+            const float ysRef = lumaSum + std::max(0.0f, 1.0f - kLumaFine * kLumaFine / std::max(n, 1e-6f)) *
+                                              fineBand[size_t(y) * width + x];
+            const Rgb smooth = fromAxes(uvU, uvV, ysRef);
+            const float smoothRgb[3] = {
+                std::max(transform.vstInverse(smooth.r, 0) * whiteBalance[0], 0.0f),
+                std::max(transform.vstInverse(smooth.g, 1) * whiteBalance[1], 0.0f),
+                std::max(transform.vstInverse(smooth.b, 2) * whiteBalance[2], 0.0f),
+            };
+            float smoothSum = smoothRgb[0] + smoothRgb[1] + smoothRgb[2];
+            const float originalSum = std::max(
+                pixel[0] * whiteBalance[0] + pixel[1] * whiteBalance[1] + pixel[2] * whiteBalance[2], 0.0f
+            );
+            if (smoothSum > 1e-7f) {
+                const float scale = originalSum / smoothSum;
+                pixel[0] = smoothRgb[0] * scale;
+                pixel[1] = smoothRgb[1] * scale;
+                pixel[2] = smoothRgb[2] * scale;
+            } else {
+                pixel[0] = originalSum / 3.0f;
+                pixel[1] = originalSum / 3.0f;
+                pixel[2] = originalSum / 3.0f;
+            }
+            // smoothRgb is in the white-balanced domain; divide the gains back out.
+            pixel[0] /= whiteBalance[0];
+            pixel[1] /= whiteBalance[1];
+            pixel[2] /= whiteBalance[2];
+        }
     }
 }
 
-}  // namespace flash::rawpipeline
+} // namespace flash::rawpipeline

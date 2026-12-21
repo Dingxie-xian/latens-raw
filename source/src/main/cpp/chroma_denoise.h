@@ -1,48 +1,26 @@
 #pragma once
 
-#include <cstdint>
+#include <array>
 #include <vector>
 
 namespace flash::rawpipeline {
 
-struct Chroma {
-    float cr;
-    float cb;
+// Green-channel sensor noise model in the normalised RAW domain:
+// variance = a * signal + b, where signal = (code - black) / (white - black).
+struct ChromaNoiseModel {
+    float a = 0.0f;
+    float b = 0.0f;
+
+    bool valid() const { return a > 0.0f && b >= 0.0f; }
 };
 
-// Operates on color differences from scene-linear luminance. The caller owns Y.
-class ChromaDenoise {
-public:
-    ChromaDenoise(const std::vector<float>& rgb, int width, int height, float iso);
-    void applyRow(float* row, int width, int y) const;
-    Chroma apply(int x, int y, float luma, Chroma original) const;
+// Chroma-only denoise ported from rawr's ChromaDenoise (adityawarmanfw/rawr, GPL-3.0-only; see
+// THIRD_PARTY_LICENSES.md). Input is demosaiced, camera-linear, pre-white-balance, pre-lens-shading
+// float RGB in the normalised RAW domain. Luma is left untouched. whiteBalance is the frame's white
+// balance gains; only the luma weighting of the colour ratios uses it (a uniform gain cancels).
+void denoiseChroma(
+    std::vector<float>& rgb, int width, int height, const std::array<float, 3>& whiteBalance,
+    const ChromaNoiseModel& noise
+);
 
-private:
-    struct Cell {
-        float luma;
-        Chroma guide;
-    };
-
-    struct AxisSample {
-        int first;
-        int second;
-        float fraction;
-    };
-
-    bool applyFour(float* pixel, int x, AxisSample row) const;
-    static AxisSample locate(int pixel, int gridSize);
-    void filterScale(int step, const std::vector<Chroma>& input, std::vector<Chroma>& output) const;
-
-    int width_;
-    int height_;
-    float isoStrength_;
-    std::vector<Cell> cells_;
-    std::vector<Chroma> filtered_;
-    std::vector<uint8_t> guideEdges_;
-    std::vector<AxisSample> columns_;
-    std::vector<AxisSample> rows_;
-};
-
-void denoiseChroma(std::vector<float>& rgb, int width, int height, float iso);
-
-}  // namespace flash::rawpipeline
+} // namespace flash::rawpipeline

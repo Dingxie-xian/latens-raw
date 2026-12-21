@@ -1,0 +1,297 @@
+Trace loaded: 14.53 MB in 1.12s (13.0 MB/s)
+Tip: parsing took 1.1s and `query TRACE` re-parses on every call. To run many queries, load once and reuse the session:
+  trace_processor server unix --name S --daemonize evidence/v0.2.0/live-audit/live.pftrace
+  trace_processor query --remote S "SELECT ..."
+  trace_processor server kill S
+Scripts and AI agents: `trace_processor help agent` covers this, schema discovery and PerfettoSQL tips.
+"name","n","wall_median_ms","wall_p90_ms","process_cpu_median_ms","caller_offcpu_median_ms"
+"FIL Vulkan readback",5,0.003000,0.005000,0.004000,0.000000
+"FIL Vulkan submit/wait",5,64.922000,65.060000,7.780000,64.601000
+"FIL Vulkan upload/setup",5,2.564000,57.316000,2.564000,0.000000
+"Flash CPU RCD",5,106.480000,135.905000,360.004000,0.016000
+"Flash FIL Vulkan develop",5,173.207000,247.636000,375.145000,64.751000
+"Flash chroma denoise",5,56.982000,70.813000,232.967000,0.000000
+"Flash linear color transform",5,9.361000,13.989000,38.659000,0.000000
+"Flash single RAW to linear RGB",5,240.224000,327.834000,647.347000,64.782000
+"RAW audit GPU RAW flush",5,0.002000,0.002000,0.002000,0.000000
+"RAW audit GPU RAW host copy",5,2.539000,4.608000,2.539000,0.000000
+"RAW audit S0 Camera2 color metadata",5,0.060000,1.275000,0.060000,0.000000
+"RAW audit S0 Camera2 metadata",5,0.666000,1.395000,0.666000,0.000000
+"RAW audit S0 JNI RAW access",5,0.033000,0.039000,0.038000,0.000000
+"RAW audit S5 RCD scratch allocation",5,0.098000,0.591000,0.174000,0.000000
+"RAW audit S5 RGB allocation and initialization",5,31.350000,34.428000,40.133000,0.000000
+"RAW audit S6 allocation",30,0.111000,0.291000,0.445000,0.000000
+"RAW audit S6 build grid and filter scales",5,24.395000,29.629000,93.575000,0.000000
+"RAW audit S8 wrap Float32 allocation",5,0.002000,0.002000,0.008000,0.000000
+"RAW audit Vulkan FIL initialization",1,0.040000,0.040000,0.040000,0.000000
+"RAW audit Vulkan context initialization",1,17.783000,17.783000,33.214000,3.011000
+"RAW audit Vulkan fence wait",5,64.684000,64.823000,7.542000,64.601000
+"RAW audit Vulkan queue submit",5,0.141000,0.144000,0.141000,0.000000
+"RAW audit Vulkan scratch allocation",1,21.235000,21.235000,20.617000,2.531000
+"RAW audit Vulkan shader setup",5,0.001000,39.899000,0.001000,0.000000
+"RawPipeline.singleToLinearRgb",5,241.126000,332.555000,648.826000,64.782000
+
+"process","thread","tid","cpu","running_ms","slices"
+"app.flash.rawv020.probe","pool-3-thread-1",23464,4,1321.236000,103
+"app.flash.rawv020.probe","pool-3-thread-1",23461,7,871.477000,104
+"app.flash.rawv020.probe","pool-3-thread-1",23463,7,865.388000,673
+"app.flash.rawv020.probe","pool-3-thread-1",23462,3,855.109000,98
+"app.flash.rawv020.probe","pool-3-thread-1",23463,5,646.044000,52
+"app.flash.rawv020.probe","pool-3-thread-1",23462,6,477.168000,12
+"app.flash.rawv020.probe","Jit thread pool",22812,7,474.436000,196
+"app.flash.rawv020.probe","pool-3-thread-1",23464,5,374.766000,50
+"app.flash.rawv020.probe","pool-3-thread-1",23462,7,287.233000,655
+"app.flash.rawv020.probe","Jit thread pool",22812,3,208.675000,262
+"app.flash.rawv020.probe","pool-3-thread-1",23461,4,175.853000,14
+"app.flash.rawv020.probe","h.rawv020.probe",15547,7,150.087000,396
+"app.flash.rawv020.probe","pool-3-thread-1",23463,3,141.044000,26
+"app.flash.rawv020.probe","Jit thread pool",22812,1,88.674000,26
+"app.flash.rawv020.probe","RenderThread",22857,5,69.874000,125
+"app.flash.rawv020.probe","Jit thread pool",22812,5,67.978000,88
+"app.flash.rawv020.probe","h.rawv020.probe",15547,6,59.312000,105
+"app.flash.rawv020.probe","Jit thread pool",22812,2,54.191000,28
+"app.flash.rawv020.probe","RenderThread",22857,6,51.575000,95
+"app.flash.rawv020.probe","RenderThread",22857,3,44.344000,74
+"app.flash.rawv020.probe","RenderThread",22857,2,41.424000,72
+"app.flash.rawv020.probe","RenderThread",22857,1,36.122000,42
+"app.flash.rawv020.probe","Jit thread pool",22812,6,34.828000,55
+"app.flash.rawv020.probe","CameraProbe",22870,3,32.278000,107
+"app.flash.rawv020.probe","h.rawv020.probe",15547,2,31.918000,60
+"app.flash.rawv020.probe","h.rawv020.probe",15547,1,31.698000,59
+"app.flash.rawv020.probe","binder:15547_5",23443,6,30.960000,158
+"app.flash.rawv020.probe","binder:15547_5",23443,2,30.387000,92
+"app.flash.rawv020.probe","HeapTaskDaemon",22814,3,30.276000,7
+"app.flash.rawv020.probe","h.rawv020.probe",15547,4,29.760000,96
+"app.flash.rawv020.probe","binder:15547_5",23443,5,29.431000,161
+"app.flash.rawv020.probe","CameraProbe",22870,6,29.268000,80
+"app.flash.rawv020.probe","binder:15547_5",23443,0,29.012000,94
+"app.flash.rawv020.probe","h.rawv020.probe",15547,5,28.367000,102
+"app.flash.rawv020.probe","CameraProbe",22870,0,27.015000,139
+"app.flash.rawv020.probe","RenderThread",22857,4,26.233000,57
+"app.flash.rawv020.probe","h.rawv020.probe",15547,3,24.702000,102
+"app.flash.rawv020.probe","ActivityHelper",22840,4,24.076000,36
+"app.flash.rawv020.probe","CameraProbe",22870,2,22.802000,142
+"app.flash.rawv020.probe","CameraDeviceExe",23261,1,22.709000,132
+"app.flash.rawv020.probe","h.rawv020.probe",15547,0,22.307000,45
+"app.flash.rawv020.probe","CameraProbe",22870,4,21.947000,110
+"app.flash.rawv020.probe","Jit thread pool",22812,0,21.389000,13
+"app.flash.rawv020.probe","binder:15547_9",23932,1,21.063000,7
+"app.flash.rawv020.probe","CameraDeviceExe",23261,2,19.879000,88
+"app.flash.rawv020.probe","binder:15547_5",23443,1,19.290000,74
+"app.flash.rawv020.probe","binder:15547_8",23455,0,19.125000,55
+"app.flash.rawv020.probe","Jit thread pool",22812,4,18.920000,49
+"app.flash.rawv020.probe","binder:15547_8",23455,1,18.242000,53
+"app.flash.rawv020.probe","binder:15547_2",22820,0,17.435000,35
+"app.flash.rawv020.probe","HeapTaskDaemon",22814,4,17.410000,3
+"app.flash.rawv020.probe","binder:15547_5",23443,4,17.308000,75
+"app.flash.rawv020.probe","CameraProbe",22870,1,16.997000,136
+"app.flash.rawv020.probe","CameraDeviceExe",23261,0,16.968000,94
+"app.flash.rawv020.probe","pool-3-thread-1",23461,3,16.742000,5
+"app.flash.rawv020.probe","binder:15547_5",23443,3,16.072000,89
+"app.flash.rawv020.probe","RenderThread",22857,0,16.005000,41
+"app.flash.rawv020.probe","Binder:intercep",22875,7,15.122000,46
+"app.flash.rawv020.probe","HeapTaskDaemon",22814,5,13.816000,4
+"app.flash.rawv020.probe","pool-3-thread-1",23464,3,13.532000,2
+"app.flash.rawv020.probe","CameraProbe",22870,5,12.883000,86
+"app.flash.rawv020.probe","binder:15547_8",23455,2,12.805000,49
+"app.flash.rawv020.probe","binder:15547_2",22820,6,12.540000,53
+"app.flash.rawv020.probe","Profile Saver",22842,0,12.070000,16
+"app.flash.rawv020.probe","binder:15547_8",23455,3,12.029000,63
+"app.flash.rawv020.probe","binder:15547_8",23455,5,11.502000,71
+"app.flash.rawv020.probe","binder:15547_8",23455,4,11.471000,63
+"app.flash.rawv020.probe","CameraDeviceExe",23261,5,11.468000,130
+"app.flash.rawv020.probe","binder:15547_2",22820,1,11.327000,20
+"app.flash.rawv020.probe","binder:15547_2",22820,5,11.320000,63
+"app.flash.rawv020.probe","binder:15547_1",22819,0,10.963000,44
+"app.flash.rawv020.probe","binder:15547_1",22819,2,10.047000,32
+"app.flash.rawv020.probe","CameraDeviceExe",23261,3,9.478000,110
+"app.flash.rawv020.probe","binder:15547_6",23444,3,9.381000,62
+"app.flash.rawv020.probe","CameraDeviceExe",23261,6,9.244000,107
+"app.flash.rawv020.probe","pool-3-thread-1",23464,6,8.516000,1
+"app.flash.rawv020.probe","binder:15547_5",23443,7,8.098000,71
+"app.flash.rawv020.probe","RenderThread",22857,7,8.064000,14
+"app.flash.rawv020.probe","binder:15547_1",22819,1,8.045000,26
+"app.flash.rawv020.probe","binder:15547_6",23444,4,7.853000,51
+"app.flash.rawv020.probe","CameraDeviceExe",23261,4,7.395000,105
+"app.flash.rawv020.probe","binder:15547_2",22820,4,6.014000,38
+"app.flash.rawv020.probe","CameraDeviceExe",23261,7,5.478000,107
+"app.flash.rawv020.probe","pool-3-thread-1",23461,6,5.462000,5
+"app.flash.rawv020.probe","binder:15547_3",22841,5,5.363000,27
+"app.flash.rawv020.probe","binder:15547_8",23455,6,5.149000,28
+"app.flash.rawv020.probe","binder:15547_2",22820,3,4.433000,30
+"app.flash.rawv020.probe","binder:15547_6",23444,5,4.271000,29
+"app.flash.rawv020.probe","pool-3-thread-1",23461,5,4.054000,10
+"app.flash.rawv020.probe","binder:15547_3",22841,6,3.782000,29
+"app.flash.rawv020.probe","RawSingleCaptur",23206,6,3.446000,12
+"app.flash.rawv020.probe","ActivityHelper",22840,5,3.276000,6
+"app.flash.rawv020.probe","binder:15547_3",22841,7,3.108000,24
+"app.flash.rawv020.probe","binder:15547_6",23444,7,2.957000,39
+"app.flash.rawv020.probe","binder:15547_2",22820,2,2.796000,8
+"app.flash.rawv020.probe","CameraProbe",22870,7,2.771000,78
+"app.flash.rawv020.probe","binder:15547_8",23455,7,2.714000,29
+"app.flash.rawv020.probe","Profile Saver",22842,3,2.640000,38
+"app.flash.rawv020.probe","binder:15547_3",22841,3,2.526000,18
+"app.flash.rawv020.probe","FinalizerDaemon",22816,5,2.445000,7
+"app.flash.rawv020.probe","binder:15547_4",23442,6,2.295000,14
+"app.flash.rawv020.probe","RawSingleCaptur",23206,5,2.253000,13
+"app.flash.rawv020.probe","binder:15547_4",23442,3,1.899000,10
+"app.flash.rawv020.probe","blastAsyncWork",23120,2,1.871000,31
+"app.flash.rawv020.probe","binder:15547_6",23444,6,1.848000,19
+"app.flash.rawv020.probe","RawSingleCaptur",23206,7,1.788000,11
+"app.flash.rawv020.probe","binder:15547_2",22820,7,1.771000,24
+"app.flash.rawv020.probe","Thread-5",22874,7,1.758000,13
+"app.flash.rawv020.probe","ReferenceQueueD",22815,4,1.733000,5
+"app.flash.rawv020.probe","binder:15547_3",22841,4,1.629000,19
+"app.flash.rawv020.probe","Profile Saver",22842,6,1.573000,60
+"app.flash.rawv020.probe","ActivityHelper",22840,3,1.552000,4
+"app.flash.rawv020.probe","Binder:intercep",22875,2,1.514000,3
+"app.flash.rawv020.probe","blastAsyncWork",23120,0,1.460000,25
+"app.flash.rawv020.probe","enableArtReport",22844,7,1.441000,3
+"app.flash.rawv020.probe","FramePredictIni",22884,4,1.383000,2
+"app.flash.rawv020.probe","MiuiMonitorThre",22848,1,1.328000,1
+"app.flash.rawv020.probe","Thread-4",22856,3,1.310000,6
+"app.flash.rawv020.probe","blastAsyncWork",23120,1,1.307000,21
+"app.flash.rawv020.probe","Thread-7",23458,3,1.287000,3
+"app.flash.rawv020.probe","ActivityHelper",22840,7,1.262000,9
+"app.flash.rawv020.probe","FramePredictIni",22884,2,1.209000,3
+"app.flash.rawv020.probe","Binder:intercep",22875,5,1.125000,1
+"app.flash.rawv020.probe","RawSingleCaptur",23206,3,1.123000,7
+"app.flash.rawv020.probe","Profile Saver",22842,5,1.095000,47
+"app.flash.rawv020.probe","SmartArtManager",22845,5,1.092000,3
+"app.flash.rawv020.probe","Thread-6",23119,5,0.999000,3
+"app.flash.rawv020.probe","HeapTaskDaemon",22814,0,0.976000,2
+"app.flash.rawv020.probe","hwuiTask0",22885,4,0.970000,6
+"app.flash.rawv020.probe","enableArtReport",22844,3,0.967000,5
+"app.flash.rawv020.probe","AppCustomScenar",22854,1,0.965000,2
+"app.flash.rawv020.probe","RawSingleCaptur",23206,4,0.961000,8
+"app.flash.rawv020.probe","Thread-7",23458,6,0.930000,2
+"app.flash.rawv020.probe","binder:15547_4",23442,5,0.901000,10
+"app.flash.rawv020.probe","ReferenceQueueD",22815,6,0.881000,7
+"app.flash.rawv020.probe","ReferenceQueueD",22815,1,0.871000,1
+"app.flash.rawv020.probe","Binder:intercep",22875,1,0.865000,2
+"app.flash.rawv020.probe","ActivityHelper",22840,6,0.858000,6
+"app.flash.rawv020.probe","TracingMuxer",22882,6,0.802000,7
+"app.flash.rawv020.probe","RenderThread",22864,5,0.779000,3
+"app.flash.rawv020.probe","binder:15547_1",22819,6,0.776000,6
+"app.flash.rawv020.probe","ADB-JDWP Connec",22811,0,0.753000,3
+"app.flash.rawv020.probe","RenderThread",22900,4,0.733000,5
+"app.flash.rawv020.probe","enableArtReport",22844,5,0.728000,1
+"app.flash.rawv020.probe","binder:15547_4",23442,7,0.716000,16
+"app.flash.rawv020.probe","RenderThread",22899,6,0.695000,2
+"app.flash.rawv020.probe","Signal Catcher",22809,3,0.632000,1
+"app.flash.rawv020.probe","pool-3-thread-1",23461,2,0.630000,3
+"app.flash.rawv020.probe","hwuiTask0",22885,5,0.616000,5
+"app.flash.rawv020.probe","blastAsyncWork",23120,4,0.610000,20
+"app.flash.rawv020.probe","RenderThread",23494,3,0.605000,2
+"app.flash.rawv020.probe","Profile Saver",22842,4,0.601000,25
+"app.flash.rawv020.probe","blastAsyncWork",23120,5,0.594000,22
+"app.flash.rawv020.probe","Thread-6",23119,3,0.593000,1
+"app.flash.rawv020.probe","blastAsyncWork",23120,3,0.584000,21
+"app.flash.rawv020.probe","binder:15547_3",22841,0,0.571000,2
+"app.flash.rawv020.probe","Thread-4",22856,4,0.565000,7
+"app.flash.rawv020.probe","RawSingleCaptur",23206,0,0.561000,1
+"app.flash.rawv020.probe","AppCustomScenar",22854,0,0.547000,2
+"app.flash.rawv020.probe","dex_preload_t",22821,3,0.530000,2
+"app.flash.rawv020.probe","enableArtReport",22844,2,0.529000,1
+"app.flash.rawv020.probe","pool-3-thread-1",23461,0,0.519000,2
+"app.flash.rawv020.probe","blastAsyncWork",23120,6,0.516000,18
+"app.flash.rawv020.probe","ActivityHelper",22840,0,0.509000,2
+"app.flash.rawv020.probe","blastAsyncWork",23120,7,0.495000,27
+"app.flash.rawv020.probe","15547-ScoutStat",22843,3,0.486000,6
+"app.flash.rawv020.probe","binder:15547_4",23442,4,0.483000,5
+"app.flash.rawv020.probe","allocateBuffers",22898,7,0.472000,5
+"app.flash.rawv020.probe","ReferenceQueueD",22815,3,0.468000,4
+"app.flash.rawv020.probe","MiuiMonitorThre",22848,0,0.453000,2
+"app.flash.rawv020.probe","FramePredictIni",22884,6,0.428000,4
+"app.flash.rawv020.probe","AppCustomScenar",22854,6,0.417000,5
+"app.flash.rawv020.probe","Binder:intercep",22875,0,0.413000,2
+"app.flash.rawv020.probe","15547-ScoutStat",22843,0,0.402000,2
+"app.flash.rawv020.probe","VsyncReceiver",22894,6,0.393000,3
+"app.flash.rawv020.probe","Binder:intercep",22875,6,0.390000,1
+"app.flash.rawv020.probe","pool-4-thread-1",22881,6,0.385000,4
+"app.flash.rawv020.probe","MiuiMonitorThre",22848,3,0.384000,1
+"app.flash.rawv020.probe","Thread-6",23119,6,0.382000,1
+"app.flash.rawv020.probe","ActivityHelper",22840,2,0.375000,3
+"app.flash.rawv020.probe","SmartArtManager",22845,4,0.374000,8
+"app.flash.rawv020.probe","Thread-4",22856,5,0.356000,1
+"app.flash.rawv020.probe","pool-4-thread-1",22881,4,0.340000,1
+"app.flash.rawv020.probe","hwuiTask1",22886,0,0.330000,1
+"app.flash.rawv020.probe","FinalizerDaemon",22816,3,0.323000,3
+"app.flash.rawv020.probe","h.rawv020.probe",22862,3,0.317000,3
+"app.flash.rawv020.probe","Thread-4",22856,0,0.291000,1
+"app.flash.rawv020.probe","binder:15547_1",22819,7,0.289000,4
+"app.flash.rawv020.probe","binder:15547_6",23444,1,0.286000,1
+"app.flash.rawv020.probe","binder:15547_1",22819,4,0.268000,3
+"app.flash.rawv020.probe","FinalizerWatchd",22817,4,0.264000,4
+"app.flash.rawv020.probe","Profile Saver",22842,2,0.261000,5
+"app.flash.rawv020.probe","ReferenceQueueD",22815,5,0.241000,2
+"app.flash.rawv020.probe","15547-ScoutStat",22843,1,0.231000,1
+"app.flash.rawv020.probe","CameraManagerGl",23144,6,0.230000,1
+"app.flash.rawv020.probe","MiuiMonitorThre",22848,4,0.229000,4
+"app.flash.rawv020.probe","perfetto_hprof_",22810,5,0.228000,1
+"app.flash.rawv020.probe","15547-ScoutStat",22843,5,0.225000,1
+"app.flash.rawv020.probe","pool-3-thread-1",23462,0,0.218000,1
+"app.flash.rawv020.probe","AICollector",22872,7,0.214000,4
+"app.flash.rawv020.probe","allocateBuffers",22898,2,0.213000,1
+"app.flash.rawv020.probe","ReferenceQueueD",22815,2,0.205000,2
+"app.flash.rawv020.probe","Profile Saver",22842,7,0.198000,11
+"app.flash.rawv020.probe","binder:15547_7",23454,3,0.192000,2
+"app.flash.rawv020.probe","pool-3-thread-1",23464,0,0.190000,2
+"app.flash.rawv020.probe","binder:15547_7",23454,0,0.188000,3
+"app.flash.rawv020.probe","FinalizerWatchd",22817,2,0.182000,1
+"app.flash.rawv020.probe","hwuiTask0",22885,2,0.182000,1
+"app.flash.rawv020.probe","AppCustomScenar",22854,4,0.181000,1
+"app.flash.rawv020.probe","Thread-6",23119,4,0.173000,2
+"app.flash.rawv020.probe","RenderThread",22864,6,0.167000,2
+"app.flash.rawv020.probe","FinalizerDaemon",22816,6,0.156000,2
+"app.flash.rawv020.probe","ADB-JDWP Connec",22811,3,0.155000,2
+"app.flash.rawv020.probe","RenderThread",22864,2,0.154000,1
+"app.flash.rawv020.probe","RenderThread",22864,0,0.152000,1
+"app.flash.rawv020.probe","pool-3-thread-1",23463,0,0.150000,1
+"app.flash.rawv020.probe","SurfaceSyncGrou",22897,7,0.145000,2
+"app.flash.rawv020.probe","ADB-JDWP Connec",22811,5,0.144000,3
+"app.flash.rawv020.probe","CameraManagerGl",23144,3,0.138000,1
+"app.flash.rawv020.probe","15547-ScoutStat",22843,7,0.137000,2
+"app.flash.rawv020.probe","ADB-JDWP Connec",22811,4,0.136000,1
+"app.flash.rawv020.probe","SmartArtManager",22845,7,0.135000,2
+"app.flash.rawv020.probe","VsyncReceiver",22894,2,0.123000,1
+"app.flash.rawv020.probe","Thread-4",22856,6,0.120000,4
+"app.flash.rawv020.probe","FinalizerWatchd",22817,3,0.118000,2
+"app.flash.rawv020.probe","Timer-1",22851,4,0.113000,1
+"app.flash.rawv020.probe","enableArtReport",22844,0,0.112000,1
+"app.flash.rawv020.probe","SmartArtManager",22845,3,0.109000,2
+"app.flash.rawv020.probe","Timer-0",22850,4,0.105000,2
+"app.flash.rawv020.probe","binder:15547_3",22841,2,0.101000,4
+Query executed in 169 ms
+"app.flash.rawv020.probe","perfetto_hprof_",22810,3,0.100000,1
+"app.flash.rawv020.probe","hwuiTask1",22886,5,0.093000,1
+"app.flash.rawv020.probe","FinalizerDaemon",22816,4,0.091000,2
+"app.flash.rawv020.probe","binder:15547_3",22841,1,0.091000,2
+"app.flash.rawv020.probe","hwuiTask0",22885,6,0.089000,1
+"app.flash.rawv020.probe","Thread-7",23458,7,0.087000,1
+"app.flash.rawv020.probe","FinalizerWatchd",22817,6,0.084000,1
+"app.flash.rawv020.probe","dex_preload_t",22821,6,0.079000,1
+"app.flash.rawv020.probe","binder:15547_6",23444,0,0.078000,2
+"app.flash.rawv020.probe","15547-ScoutStat",22843,6,0.072000,2
+"app.flash.rawv020.probe","binder:15547_1",22819,5,0.063000,2
+"app.flash.rawv020.probe","15547-ScoutStat",22843,2,0.054000,1
+"app.flash.rawv020.probe","FinalizerWatchd",22817,5,0.052000,1
+"app.flash.rawv020.probe","Profile Saver",22842,1,0.052000,1
+"app.flash.rawv020.probe","HeapTaskDaemon",22814,2,0.046000,1
+"app.flash.rawv020.probe","MiuiMonitorThre",22848,6,0.046000,1
+"app.flash.rawv020.probe","RenderThread",22864,3,0.043000,1
+"app.flash.rawv020.probe","h.rawv020.probe",22862,7,0.042000,3
+"app.flash.rawv020.probe","TracingMuxer",22882,5,0.041000,1
+"app.flash.rawv020.probe","pool-3-thread-1",23461,1,0.037000,1
+"app.flash.rawv020.probe","FramePredictIni",22884,5,0.036000,1
+"app.flash.rawv020.probe","MiuiMonitorThre",22848,7,0.036000,1
+"app.flash.rawv020.probe","SurfaceSyncGrou",22897,6,0.034000,1
+"app.flash.rawv020.probe","VsyncReceiver",22894,4,0.027000,1
+"app.flash.rawv020.probe","FramePredictIni",22884,3,0.023000,1
+"app.flash.rawv020.probe","binder:15547_4",23442,0,0.020000,1
+"app.flash.rawv020.probe","pool-3-thread-1",23464,7,0.020000,1
+"app.flash.rawv020.probe","Thread-4",22856,7,0.015000,1
+
+"name","min","max","samples"
+"cpufreq",614400.000000,3187200.000000,3891
+"gpufreq",220000.000000,550000.000000,7

@@ -1,0 +1,55 @@
+Trace loaded: 3.79 MB in 0.40s (9.4 MB/s)
+Query executed in 79 ms
+"name","n","wall_median_ms","wall_p90_ms","process_cpu_median_ms","caller_offcpu_median_ms"
+"Flash CPU RCD",12,138.357000,192.346000,553.145000,0.146000
+"Flash FIL CPU highlights",12,17.758000,45.602000,71.010000,0.000000
+"Flash FIL CPU lens shading",12,13.797000,37.674000,55.187000,0.000000
+"Flash FIL CPU prepare",12,8.385000,17.300000,33.510000,0.000000
+"Flash chroma denoise",12,127.174000,176.743000,508.385000,0.020000
+"Flash linear color transform",12,9.231000,11.840000,36.792000,0.000000
+"RAW audit S0 core validation",12,0.006000,0.006000,0.023000,0.000000
+"RAW audit S1 S2 Bayer allocation",12,0.033000,0.047000,0.133000,0.000000
+"RAW audit S3 allocation",36,0.054000,0.064000,0.215000,0.000000
+"RAW audit S3 recovery allocation",12,0.045000,0.059000,0.179000,0.000000
+"RAW audit S5 RCD scratch allocation",12,1.326000,1.988000,5.303000,0.000000
+"RAW audit S5 RGB allocation and initialization",12,54.092000,61.888000,215.437000,0.000000
+"RAW audit S6 allocation",72,0.979000,4.925000,3.918000,0.000000
+"RAW audit S6 build grid and filter scales",12,34.374000,78.279000,137.497000,0.000000
+"RAW audit replay",12,322.295000,491.056000,1289.167000,0.390000
+
+"process","thread","tid","cpu","running_ms","slices"
+"/data/local/tmp/flash_raw_v020/v010-normal-0","v010-normal-0",19152,5,2132.124000,56
+"/data/local/tmp/flash_raw_v020/v010-normal-0","v010-normal-0",19153,4,1925.971000,102
+"/data/local/tmp/flash_raw_v020/v010-normal-0","v010-normal-0",19153,7,1662.197000,29
+"/data/local/tmp/flash_raw_v020/v010-normal-0","v010-normal-0",19116,6,1659.470000,90
+"/data/local/tmp/flash_raw_v020/v010-normal-0","v010-normal-0",19151,7,1640.808000,143
+"/data/local/tmp/flash_raw_v020/v010-normal-0","v010-normal-0",19116,3,1621.273000,172
+"/data/local/tmp/flash_raw_v020/v010-normal-0","v010-normal-0",19151,4,1387.680000,87
+"/data/local/tmp/flash_raw_v020/v010-normal-0","v010-normal-0",19151,6,1171.117000,129
+"/data/local/tmp/flash_raw_v020/v010-normal-0","v010-normal-0",19152,7,1010.524000,124
+"/data/local/tmp/flash_raw_v020/v010-normal-0","v010-normal-0",19152,6,845.141000,81
+"/data/local/tmp/flash_raw_v020/v010-normal-0","v010-normal-0",19116,7,473.159000,69
+"/data/local/tmp/flash_raw_v020/v010-normal-0","v010-normal-0",19116,5,375.563000,93
+"/data/local/tmp/flash_raw_v020/v010-normal-0","v010-normal-0",19153,3,306.436000,88
+"/data/local/tmp/flash_raw_v020/v010-normal-0","v010-normal-0",19152,3,271.436000,27
+"/data/local/tmp/flash_raw_v020/v010-normal-0","v010-normal-0",19153,5,262.051000,48
+"/data/local/tmp/flash_raw_v020/v010-normal-0","v010-normal-0",19153,6,252.363000,116
+"/data/local/tmp/flash_raw_v020/v010-normal-0","v010-normal-0",19152,2,229.906000,71
+"/data/local/tmp/flash_raw_v020/v010-normal-0","v010-normal-0",19153,1,226.256000,191
+"/data/local/tmp/flash_raw_v020/v010-normal-0","v010-normal-0",19151,2,213.484000,54
+"/data/local/tmp/flash_raw_v020/v010-normal-0","v010-normal-0",19152,4,211.687000,54
+"/data/local/tmp/flash_raw_v020/v010-normal-0","v010-normal-0",19116,1,206.823000,56
+"/data/local/tmp/flash_raw_v020/v010-normal-0","v010-normal-0",19151,5,196.117000,47
+"/data/local/tmp/flash_raw_v020/v010-normal-0","v010-normal-0",19151,0,184.625000,52
+"/data/local/tmp/flash_raw_v020/v010-normal-0","v010-normal-0",19153,0,163.421000,63
+"/data/local/tmp/flash_raw_v020/v010-normal-0","v010-normal-0",19152,1,126.364000,165
+"/data/local/tmp/flash_raw_v020/v010-normal-0","v010-normal-0",19116,4,126.308000,68
+"/data/local/tmp/flash_raw_v020/v010-normal-0","v010-normal-0",19116,2,107.379000,27
+"/data/local/tmp/flash_raw_v020/v010-normal-0","v010-normal-0",19153,2,93.851000,44
+"/data/local/tmp/flash_raw_v020/v010-normal-0","v010-normal-0",19151,1,84.186000,31
+"/data/local/tmp/flash_raw_v020/v010-normal-0","v010-normal-0",19152,0,82.559000,30
+"/data/local/tmp/flash_raw_v020/v010-normal-0","v010-normal-0",19116,0,59.328000,16
+"/data/local/tmp/flash_raw_v020/v010-normal-0","v010-normal-0",19151,3,39.400000,25
+
+"name","min","max","samples"
+"cpufreq",556800.000000,2592000.000000,3469
