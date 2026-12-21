@@ -14,6 +14,7 @@
 #include <iomanip>
 #include <iostream>
 #include <limits>
+#include <sched.h>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -224,7 +225,25 @@ void checkNumerics() {
     std::cout << "PASS chroma denoise sanity " << rgb.size() << " FP32 components, all finite.\n";
 }
 
+namespace {
+
+// Optional worker-core pinning for timing runs: RAW_BENCH_AFFINITY=3-7 (inclusive CPU range).
+void applyAffinityFromEnv() {
+    const char* spec = std::getenv("RAW_BENCH_AFFINITY");
+    if (!spec || !*spec) return;
+    cpu_set_t set;
+    CPU_ZERO(&set);
+    const char* dash = std::strchr(spec, '-');
+    const int first = std::atoi(spec);
+    const int last = dash ? std::atoi(dash + 1) : first;
+    for (int cpu = first; cpu <= last; ++cpu) CPU_SET(cpu, &set);
+    if (sched_setaffinity(0, sizeof(set), &set) != 0) std::perror("sched_setaffinity");
+}
+
+} // namespace
+
 int main(int argc, char** argv) {
+    applyAffinityFromEnv();
     try {
         if (argc == 2 && std::string(argv[1]) == "numerics") {
             checkNumerics();

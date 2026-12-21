@@ -14,12 +14,13 @@ void main() {
     uvec2 hp = gl_GlobalInvocationID.xy;
     if (hp.x >= p.dims.z || hp.y >= p.dims.w) return;
     uint hi = hp.y * p.dims.z + hp.x;
-    float conf = delta[hi].a;
+    vec4 dl = delta[hi];
+    float conf = dl.a;
     vec3 sum = vec3(0.0);
     for (uint dy = 0u; dy < 2u; dy++) {
         for (uint dx = 0u; dx < 2u; dx++) {
             uvec2 q = min(hp * 2u + uvec2(dx, dy), p.dims.xy - 1u);
-            sum += toAxes(vstForward(loadRgb(q.x, q.y)));
+            sum += toAxes(vstForward(loadRgb(q.x, q.y) + dl.rgb));
         }
     }
     vec3 ax = sum * 0.25;

@@ -41,7 +41,7 @@ capture.capture(session, previewResult, workerExecutor) { result ->
 | `VULKAN` | Vulkan | Vulkan | Vulkan |
 | `AUTO`（单帧默认） | 优先 `VULKAN_RAW`，该路径不可用时走 CPU | CPU | Vulkan |
 
-在支持 Camera2 RAW 的 Android 10+ ARM64 设备上可使用 CPU。Vulkan 路线检查计算、存储和分配限制。Vulkan 前处理与重建在同一次提交内执行，缓冲区和管线可以在连续拍摄间复用。末端的镜头阴影校正与颜色变换仍由 CPU 执行；Vulkan 路线的色度降噪在共享 Vulkan 上下文里由计算着色器完成，设备不支持该管线或执行失败时回退到 CPU 移植。
+在支持 Camera2 RAW 的 Android 10+ ARM64 设备上可使用 CPU。Vulkan 路线检查计算、存储和分配限制。Vulkan 前处理与重建在同一次提交内执行，缓冲区和管线可以在连续拍摄间复用。Vulkan 路线的色度降噪在共享 Vulkan 上下文里由计算着色器完成，RGB 域镜头阴影校正与线性色彩矩阵在其结束着色器里一并应用；设备不支持该管线或执行失败时回退到 CPU 移植（并在 CPU 上完成镜头阴影与颜色变换）。
 
 色度降噪在 Vulkan 路线上是 rawr 算法的 GPU 移植（`vulkan/shaders/chroma_*.comp`、`vulkan/shaders/chroma_common.glsl` 与 `vulkan/chroma_pipeline.cpp`）：与 rawr 原始实现一样使用计算着色器，数据放在存储缓冲里，并按设备单缓冲上限把全分辨率 RGB 拆成两条行带。CPU 路线上保留同一算法的 CPU 参考实现（`chroma_denoise.cpp`），也用于回退和数值对照。两条路径都保留 rawr 的半分辨率六尺度结构，只改色度不改亮度，保留真实颜色和黑电平裁剪修正，并关闭了 rawr 默认丢弃中粗色度带的粗带阈值。噪声曲线缺失或无效时该阶段直接跳过。
 
@@ -62,7 +62,7 @@ capture.capture(session, previewResult, workerExecutor) { result ->
 | Camera2 采集 | 两帧用一次 `captureBurst` 提交。ISO 固定为能容纳两档曝光且最接近测光结果的共同值。图像与元数据按传感器时间戳配对，检查实际 EV 差。 |
 | RAW 解包及几何 | 直接读 `Image.Plane` 中的 RAW16，按行步幅和像素步幅解包。根据有效区偏移确定 RGGB、GRBG、GBRG、BGGR 的相位。 |
 | 黑白电平与饱和 | 逐帧优先读取动态黑白电平，缺项时各自使用 CameraCharacteristics 中的固定值。根据增益前的 RAW 值标记饱和。HDR 使用每个像素周围 7 × 7 的最高归一值。 |
-| 镜头阴影校正 | 默认打开。单帧路径先把未乘增益的相机 RGB 送去色度降噪，之后才按有效传感器坐标对 Camera2 增益表做双线性插值，把 R、偶数行 G、奇数行 G、B 的增益乘到 RGB（G 取两路平均）。旧的双帧路径仍在 Bayer 域应用。`lensShadingCorrection = false` 跳过本模块乘增益的步骤。逐帧报告应用、关闭或增益表缺失。若相机已在 RAW 输出中做了部分校正，输出的 `sensorLensShadingApplied` 会提供设备回报状态。 |
+| 镜头阴影校正 | 默认打开。单帧路径先把未乘增益的相机 RGB 送去色度降噪，之后才按有效传感器坐标对 Camera2 增益表做双线性插值，把 R、偶数行 G、奇数行 G、B 的增益乘到 RGB（G 取两路平均）。Vulkan 路线会把这一步和随后的色彩矩阵并入色度降噪的结束着色器。旧的双帧路径仍在 Bayer 域应用。`lensShadingCorrection = false` 跳过本模块乘增益的步骤。逐帧报告应用、关闭或增益表缺失。若相机已在 RAW 输出中做了部分校正，输出的 `sensorLensShadingApplied` 会提供设备回报状态。 |
 | 去马赛克 | 默认使用 RCD。旧代码可显式选择 AMaZE。两种算法接收经镜头增益调整的线性 RAW 值。 |
 | CalibRaw HDR | 按曝光时间、ISO、光圈对齐曝光，做全局配准、运动区域抑制和高光权重融合。配准失败或短曝光无一致区域时保留 0 EV 图像，并在 `frames[1].hdrUse` 提供原因。 |
 | 色度降噪 | 移植 rawr ChromaDenoise：CPU 参考路径和 Vulkan GPU 路径（Vulkan 路线默认）。由 `SENSOR_NOISE_PROFILE` 推得的绿色通道噪声模型（`方差 = a×信号 + b`）驱动，半分辨率方差稳定平面 + 6 尺度 à-trous + 局部维纳收缩 + 亮度引导上采样，只改色度不改亮度，保留真实颜色（`keepReal`）与黑电平裁剪修正；关闭了 rawr 默认丢弃中粗色度带的粗带阈值。噪声曲线缺失或无效时跳过降噪。 |

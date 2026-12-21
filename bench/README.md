@@ -20,7 +20,7 @@ $fixturePath = 'E:/flash/research/highlight-reconstruction/mobile-single-frame/f
 python bench/measure.py 'v010=out/bin/v010' 'v020=out/replay/fil_bench' --adb $adb --serial '<device>' --fixtures $fixturePath --runs 12 --blocks 2 --output out/repro
 ```
 
-路线编号 0 是 CPU，1 是 Vulkan 前段加 CPU RCD，4 是 Vulkan 到 RCD。路线 1 和 4 的色度降噪（S6）在 Vulkan 上运行（不可用时回退 CPU），镜头阴影与颜色变换（S7）仍在 CPU。`--parity` 对完整输出做字节数、饱和计数和 SHA-256 检查。`--no-shading` 和 `--no-highlights` 可跑各自关闭的合同。`fixtures.py` 生成跨 RCD 瓦片接缝的四种 CFA 图。`fil_bench numerics` 用有符号有限值、NaN、Inf 和奇数尾部对照标量与 SIMD。CMake `-DRAW_BENCH_SCALAR_CHROMA=ON` 仅将回放的色度应用阶段强制为标量。`--threads` 使用同样的 OpenMP 运行参数扫并行度，六路实验需用 `-DRAWPIPELINE_MAX_WORKERS=6` 重新构建。`--policy PASSIVE` 是实验会话的等待策略。`--rest-ms 0` 连续处理。
+路线编号 0 是 CPU，1 是 Vulkan 前段加 CPU RCD，4 是 Vulkan 到 RCD。路线 1 和 4 的色度降噪（S6）在 Vulkan 上运行（不可用时回退 CPU），镜头阴影与颜色变换（S7）并入其结束着色器在 GPU 上完成；CPU 路线仍在 CPU 执行 S7。`--parity` 对完整输出做字节数、饱和计数和 SHA-256 检查。`--no-shading` 和 `--no-highlights` 可跑各自关闭的合同。`fixtures.py` 生成跨 RCD 瓦片接缝的四种 CFA 图。`fil_bench numerics` 用有符号有限值、NaN、Inf 和奇数尾部对照标量与 SIMD。CMake `-DRAW_BENCH_SCALAR_CHROMA=ON` 仅将回放的色度应用阶段强制为标量。`--threads` 使用同样的 OpenMP 运行参数扫并行度，六路实验需用 `-DRAWPIPELINE_MAX_WORKERS=6` 重新构建。`--policy PASSIVE` 是实验会话的等待策略。`--rest-ms 0` 连续处理。
 
 ## 细分阶段与拍照入口
 

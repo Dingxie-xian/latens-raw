@@ -17,7 +17,10 @@ SingleBayerVulkan developSingleVulkan(const RawPlane& raw, const BayerRaster& ra
 
 // GPU port of denoiseChroma. Throws std::runtime_error when the shared Vulkan context is
 // unavailable or the device cannot host the pipeline; the caller may fall back to the CPU path.
-void denoiseChromaVulkan(std::vector<float>& rgb, int width, int height,
-    const std::array<float, 3>& whiteBalance, const ChromaNoiseModel& noise);
+// The final pass also applies the RGB-domain lens shading and the linear colour matrix.
+// Returns false (without touching rgb) when the inputs are not denoisable, matching denoiseChroma.
+bool denoiseChromaVulkan(std::vector<float>& rgb, int width, int height,
+    const std::array<float, 3>& whiteBalance, const ChromaNoiseModel& noise,
+    const BayerRaster& raster, const ShadingGrid& shading, const std::array<float, 9>& matrix);
 
 } // namespace flash::rawpipeline

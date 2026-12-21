@@ -9,9 +9,9 @@ The single-frame API uses Camera2 RAW_SENSOR, per-capture metadata and Bayer geo
 | Option | RAW / reconstruction / lens shading | Demosaic and remaining stages |
 |---|---|---|
 | `CPU` | CPU | CPU RCD, CPU chroma denoise and color |
-| `VULKAN_RAW` | Vulkan | CPU RCD, Vulkan chroma denoise (CPU fallback) and CPU color |
-| `VULKAN` | Vulkan | Vulkan RCD, Vulkan chroma denoise (CPU fallback) and CPU color |
-| `AUTO` | Prefer `VULKAN_RAW`; fallback to CPU when needed | CPU RCD, Vulkan chroma denoise when available, else CPU |
+| `VULKAN_RAW` | Vulkan | CPU RCD, Vulkan chroma denoise with lens shading and colour matrix in the final pass (CPU fallback) |
+| `VULKAN` | Vulkan | Vulkan RCD, Vulkan chroma denoise with lens shading and colour matrix in the final pass (CPU fallback) |
+| `AUTO` | Prefer `VULKAN_RAW`; fallback to CPU when needed | CPU RCD, Vulkan chroma denoise and finishing when available, else CPU |
 
 Query `LinearRgbImage.developmentBackend` for the route actually selected. Explicit GPU modes can fail on unsupported devices; `AUTO` provides the documented fallback. Device capabilities and memory limits are queried by the implementation. GPU synchronization and readback remain part of a complete processing-time measurement.
 

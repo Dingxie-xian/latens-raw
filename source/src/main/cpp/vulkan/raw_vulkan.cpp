@@ -323,13 +323,15 @@ public:
     }
 
     void denoiseChroma(std::vector<float>& rgb, int width, int height,
-                       const std::array<float, 3>& whiteBalance, const ChromaNoiseModel& noise) {
+                       const std::array<float, 3>& whiteBalance, const ChromaNoiseModel& noise,
+                       const BayerRaster& raster, const ShadingGrid& shading,
+                       const std::array<float, 9>& matrix) {
         if (!chroma_) {
             chroma_ = std::make_unique<ChromaPipeline>(device_, cache_, properties_, memory_, bufferLimit_);
         }
         {
             const TraceSection trace("Chroma denoise GPU upload");
-            chroma_->upload(rgb, width, height, whiteBalance, noise);
+            chroma_->upload(rgb, width, height, whiteBalance, noise, raster, shading, matrix);
         }
         {
             const TraceSection trace("Chroma denoise GPU submit/wait");
@@ -771,16 +773,18 @@ SingleBayerVulkan developSingleVulkan(const RawPlane& raw, const BayerRaster& ra
     });
 }
 
-void denoiseChromaVulkan(std::vector<float>& rgb, int width, int height,
-    const std::array<float, 3>& whiteBalance, const ChromaNoiseModel& noise) {
+bool denoiseChromaVulkan(std::vector<float>& rgb, int width, int height,
+    const std::array<float, 3>& whiteBalance, const ChromaNoiseModel& noise,
+    const BayerRaster& raster, const ShadingGrid& shading, const std::array<float, 9>& matrix) {
     if (!noise.valid() || width < 2 || height < 2 ||
         !(whiteBalance[0] > 0.0f && whiteBalance[1] > 0.0f && whiteBalance[2] > 0.0f) ||
         rgb.size() != size_t(width) * size_t(height) * 3) {
-        return;
+        return false;
     }
     withRawVulkan([&](RawVulkan& gpu) {
-        gpu.denoiseChroma(rgb, width, height, whiteBalance, noise);
+        gpu.denoiseChroma(rgb, width, height, whiteBalance, noise, raster, shading, matrix);
     });
+    return true;
 }
 
 } // namespace flash::rawpipeline

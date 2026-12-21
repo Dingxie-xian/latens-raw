@@ -21,11 +21,11 @@ constexpr uint32_t kBindingCount = 10;
 constexpr VkAccessFlags kShaderAccess = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
 
 enum Pipeline : size_t {
-    kMean = 0, kBias, kApply, kPre, kAtrous, kShrink, kFineBand, kFinal, kPipelineCount,
+    kMean = 0, kBias, kPre, kAtrous, kShrink, kFinal, kPipelineCount,
 };
 constexpr std::array<const char*, kPipelineCount> kShaderNames{
-    "chroma_mean.comp", "chroma_bias.comp", "chroma_apply.comp", "chroma_pre.comp",
-    "chroma_atrous.comp", "chroma_shrink.comp", "chroma_fineband.comp", "chroma_final.comp",
+    "chroma_mean.comp", "chroma_bias.comp", "chroma_pre.comp",
+    "chroma_atrous.comp", "chroma_shrink.comp", "chroma_final.comp",
 };
 
 // The full-resolution RGB plane is split into two row bands so each storage buffer stays
@@ -40,7 +40,8 @@ uint32_t rgbBandRows(int height) {
 } // namespace
 
 struct ChromaPipeline::Buffers {
-    Buffers(VkDevice device, const VkPhysicalDeviceMemoryProperties& memory, int width, int height, int bandRows)
+    Buffers(VkDevice device, const VkPhysicalDeviceMemoryProperties& memory, int width, int height, int bandRows,
+            size_t shadingFloats)
         : rgbTop(device, memory, size_t(bandRows) * width * 3 * sizeof(float), BufferMemory::Readback),
           rgbBottom(device, memory, size_t(std::max(1, height - bandRows)) * width * 3 * sizeof(float),
                     BufferMemory::Readback),
@@ -50,8 +51,8 @@ struct ChromaPipeline::Buffers {
           planeB(device, memory, size_t((width + 1) / 2) * ((height + 1) / 2) * 4 * sizeof(float), BufferMemory::Device),
           accum(device, memory, size_t((width + 1) / 2) * ((height + 1) / 2) * 4 * sizeof(float), BufferMemory::Device),
           noisyY(device, memory, size_t((width + 1) / 2) * ((height + 1) / 2) * sizeof(float), BufferMemory::Device),
-          fineBand(device, memory, size_t(width) * height * sizeof(float), BufferMemory::Device),
-          detail(device, memory, size_t((width + 1) / 2) * ((height + 1) / 2) * 2 * sizeof(float), BufferMemory::Device) {}
+          detail(device, memory, size_t((width + 1) / 2) * ((height + 1) / 2) * 2 * sizeof(float), BufferMemory::Device),
+          shading(device, memory, std::max<size_t>(1, shadingFloats) * sizeof(float), BufferMemory::Upload) {}
 
     Buffer rgbTop;
     Buffer rgbBottom;
@@ -61,8 +62,8 @@ struct ChromaPipeline::Buffers {
     Buffer planeB;
     Buffer accum;
     Buffer noisyY;
-    Buffer fineBand;
     Buffer detail;
+    Buffer shading;
 };
 
 ChromaPipeline::ChromaPipeline(VkDevice device, VkPipelineCache cache, const VkPhysicalDeviceProperties& properties,
@@ -126,8 +127,8 @@ void ChromaPipeline::release() {
     if (setLayout_) vkDestroyDescriptorSetLayout(device_, setLayout_, nullptr);
 }
 
-void ChromaPipeline::configure(int width, int height) {
-    if (!buffers_ || width != width_ || height != height_) {
+void ChromaPipeline::configure(int width, int height, size_t shadingFloats) {
+    if (!buffers_ || width != width_ || height != height_ || shadingFloats != shadingFloats_) {
         const int hw = (width + 1) / 2;
         const int hh = (height + 1) / 2;
         const uint32_t bandRows = rgbBandRows(height);
@@ -143,10 +144,11 @@ void ChromaPipeline::configure(int width, int height) {
             ceilDiv(uint32_t(height), kLocal) > limits_.maxComputeWorkGroupCount[1]) {
             throw std::runtime_error("Chroma denoise image exceeds this Vulkan device's dispatch limits.");
         }
-        buffers_ = std::make_unique<Buffers>(device_, memory_, width, height, int(bandRows));
+        buffers_ = std::make_unique<Buffers>(device_, memory_, width, height, int(bandRows), shadingFloats);
         updateDescriptors();
         width_ = width;
         height_ = height;
+        shadingFloats_ = shadingFloats;
     }
 }
 
@@ -154,8 +156,8 @@ void ChromaPipeline::updateDescriptors() {
     std::array<VkDescriptorBufferInfo, kBindingCount> base{
         buffers_->rgbTop.descriptor(), buffers_->mean.descriptor(), buffers_->delta.descriptor(),
         buffers_->planeA.descriptor(), buffers_->planeB.descriptor(), buffers_->accum.descriptor(),
-        buffers_->noisyY.descriptor(), buffers_->fineBand.descriptor(), buffers_->detail.descriptor(),
-        buffers_->rgbBottom.descriptor(),
+        buffers_->noisyY.descriptor(), buffers_->detail.descriptor(), buffers_->rgbBottom.descriptor(),
+        buffers_->shading.descriptor(),
     };
     for (size_t set = 0; set < sets_.size(); ++set) {
         auto infos = base;
@@ -171,17 +173,45 @@ void ChromaPipeline::updateDescriptors() {
 }
 
 void ChromaPipeline::upload(std::vector<float>& rgb, int width, int height,
-                            const std::array<float, 3>& whiteBalance, const ChromaNoiseModel& noise) {
+                            const std::array<float, 3>& whiteBalance, const ChromaNoiseModel& noise,
+                            const BayerRaster& raster, const ShadingGrid& shading,
+                            const std::array<float, 9>& matrix) {
     if (width < 2 || height < 2 || rgb.size() != size_t(width) * size_t(height) * 3) {
         throw std::invalid_argument("Invalid chroma denoise input dimensions.");
     }
-    configure(width, height);
+    const size_t gainCount = shading.gains.empty() ? 0 : shading.gains.size();
+    const size_t xAxisOffset = 9 + gainCount;
+    const size_t yAxisOffset = xAxisOffset + (gainCount ? size_t(width) * 4 : 0);
+    const size_t shadingFloats = gainCount ? yAxisOffset + size_t(height) * 4 : 9;
+    configure(width, height, shadingFloats);
     const uint32_t bandRows = rgbBandRows(height);
     const size_t topCount = size_t(bandRows) * width * 3;
     std::memcpy(buffers_->rgbTop.mapped(), rgb.data(), topCount * sizeof(float));
     buffers_->rgbTop.flush();
     std::memcpy(buffers_->rgbBottom.mapped(), rgb.data() + topCount, (rgb.size() - topCount) * sizeof(float));
     buffers_->rgbBottom.flush();
+    auto* shade = static_cast<float*>(buffers_->shading.mapped());
+    std::copy(matrix.begin(), matrix.end(), shade);
+    if (gainCount) {
+        std::copy(shading.gains.begin(), shading.gains.end(), shade + 9);
+        float* xAxis = shade + xAxisOffset;
+        for (int x = 0; x < width; ++x) {
+            const auto sample = shadingSample(x + raster.activeX, raster.activeWidth, shading.columns);
+            xAxis[x * 4] = float(sample.lower * 4);
+            xAxis[x * 4 + 1] = float(sample.upper * 4);
+            xAxis[x * 4 + 2] = sample.fraction;
+            xAxis[x * 4 + 3] = 0.0f;
+        }
+        float* yAxis = shade + yAxisOffset;
+        for (int y = 0; y < height; ++y) {
+            const auto sample = shadingSample(y + raster.activeY, raster.activeHeight, shading.rows);
+            yAxis[y * 4] = float(sample.lower * shading.columns * 4);
+            yAxis[y * 4 + 1] = float(sample.upper * shading.columns * 4);
+            yAxis[y * 4 + 2] = sample.fraction;
+            yAxis[y * 4 + 3] = 0.0f;
+        }
+    }
+    buffers_->shading.flush();
     constants_ = {
         {uint32_t(width), uint32_t(height), uint32_t((width + 1) / 2), uint32_t((height + 1) / 2)},
         {whiteBalance[0], whiteBalance[1], whiteBalance[2], 0.0f},
@@ -190,6 +220,7 @@ void ChromaPipeline::upload(std::vector<float>& rgb, int width, int height,
         {0.23f, 0.22f, 0.96f, 2.0f},
         {1.0f, 36.0f, 0.0f, 0.0f},
         {0u, 0u, bandRows, 0u},
+        {uint32_t(gainCount), uint32_t(xAxisOffset), uint32_t(yAxisOffset), 0u},
     };
 }
 
@@ -210,7 +241,6 @@ void ChromaPipeline::record(VkCommandBuffer command) const {
     };
     dispatch(kMean, sets_[0], halfX, halfY);
     dispatch(kBias, sets_[0], halfX, halfY);
-    dispatch(kApply, sets_[0], fullX, fullY);
     dispatch(kPre, sets_[0], halfX, halfY);
     for (uint32_t s = 0; s < 6; ++s) {
         const VkDescriptorSet set = sets_[s & 1u];
@@ -222,7 +252,6 @@ void ChromaPipeline::record(VkCommandBuffer command) const {
     }
     constants.ctl[0] = 0u;
     constants.ctl[1] = 0u;
-    dispatch(kFineBand, sets_[0], fullX, fullY);
     dispatch(kFinal, sets_[0], fullX, fullY);
 }
 

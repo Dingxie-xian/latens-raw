@@ -6,33 +6,57 @@
 layout(local_size_x = 16, local_size_y = 16) in;
 layout(std430, set = 0, binding = 3) readonly buffer Fine { vec4 fine[]; };
 layout(std430, set = 0, binding = 4) writeonly buffer Coarse { vec4 coarse[]; };
-layout(std430, set = 0, binding = 8) writeonly buffer Detail { vec2 detail[]; };
+layout(std430, set = 0, binding = 7) writeonly buffer Detail { vec2 detail[]; };
 #include "chroma_common.glsl"
 
-float b3(int i) {
-    return (i == 0 || i == 4) ? 1.0 / 16.0 : ((i == 1 || i == 3) ? 4.0 / 16.0 : 6.0 / 16.0);
-}
+const float kB3[5] = float[5](0.0625, 0.25, 0.375, 0.25, 0.0625);
+// 1.0 / (0.5 * (low^2 + sum of the per-scale variances)) for scales 0..5.
+const float kInvL2[6] = float[6](10.1664248, 40.5835915, 157.728714, 559.597107, 1626.01624, 3484.32056);
+
+// Scales 0-2 read a (16 + 4*mult)^2 half-resolution tile per workgroup; loading it once into
+// shared memory avoids 25 global samples per output pixel. Larger scales stay on global loads.
+shared vec4 kTile[32][32];
 
 void main() {
     uvec2 c = gl_GlobalInvocationID.xy;
-    if (c.x >= p.dims.z || c.y >= p.dims.w) return;
     ivec2 hd = ivec2(p.dims.zw);
     int s = int(p.ctl.x);
     int mult = 1 << s;
+    const bool tiled = s <= 2;
+    const ivec2 base = ivec2(gl_WorkGroupID.xy * 16u);
+    if (tiled) {
+        const int extent = 16 + 4 * mult;
+        const uint rows = uint(extent);
+        for (uint idx = gl_LocalInvocationIndex; idx < uint(extent * extent); idx += 256u) {
+            const int ty = int(idx / rows) - 2 * mult;
+            const int tx = int(idx % rows) - 2 * mult;
+            const ivec2 q = clamp(base + ivec2(tx, ty), ivec2(0), hd - 1);
+            kTile[idx / rows][idx % rows] = fine[q.y * hd.x + q.x];
+        }
+        barrier();
+    }
+    if (c.x >= p.dims.z || c.y >= p.dims.w) return;
     ivec2 ic = ivec2(c);
     vec4 f0 = fine[c.y * p.dims.z + c.x];
-    float invL2 = 1.0 / levelVariance(s);
+    float invL2 = kInvL2[s];
     float wsum = 0.0;
     vec3 acc = vec3(0.0);
+    const ivec2 local = ic - base;
     for (int jj = 0; jj < 5; jj++) {
         int yy = clamp(ic.y + mult * (jj - 2), 0, hd.y - 1);
         for (int ii = 0; ii < 5; ii++) {
-            int xx = clamp(ic.x + mult * (ii - 2), 0, hd.x - 1);
-            vec3 f = fine[yy * hd.x + xx].xyz;
+            vec3 f;
+            if (tiled) {
+                f = kTile[local.y + jj * mult][local.x + ii * mult].xyz;
+            } else {
+                int xx = clamp(ic.x + mult * (ii - 2), 0, hd.x - 1);
+                f = fine[yy * hd.x + xx].xyz;
+            }
             vec2 d = f0.xy - f.xy;
             float dg = f0.z - f.z;
             float e = dot(d, d) * invL2 * p.edge.y + dg * dg * p.edge.z - 9.0;
-            float w = b3(jj) * b3(ii) * (e > 20.0 ? 0.0 : exp2(-max(e, 0.0)));
+            float stop = e > 20.0 ? 0.0 : (e <= 0.0 ? 1.0 : exp2(-e));
+            float w = kB3[jj] * kB3[ii] * stop;
             wsum += w;
             acc += w * f;
         }

@@ -11,13 +11,14 @@ layout(push_constant) uniform ChromaParams {
     vec4 fine;   // x = fine U, y = fine V, z = fine Y, w = luma fine
     vec4 misc;   // x = coarse-band threshold multiplier, y = keep-real threshold
     uvec4 ctl;   // x = a-trous scale, y = last scale, z = rows in the first RGB band
+    uvec4 aux;   // x = shading gain count (0 = none), y = x-axis offset, z = y-axis offset
 } p;
 
 // Full-resolution RGB is split into two row bands so each storage buffer stays within the
 // device's maxStorageBufferRange (128 MB on Adreno 740 for a 4096x3072 frame). Band rows are
 // even, so 2x2 sampling never straddles the boundary.
 layout(std430, set = 0, binding = 0) buffer RgbTop { float rgbTop[]; };
-layout(std430, set = 0, binding = 9) buffer RgbBottom { float rgbBottom[]; };
+layout(std430, set = 0, binding = 8) buffer RgbBottom { float rgbBottom[]; };
 
 uint rgbOffset(uint x, uint y) {
     return ((y < p.ctl.z ? y : y - p.ctl.z) * p.dims.x + x) * 3u;
@@ -76,15 +77,6 @@ vec3 vstInverse(vec3 v) {
     return z / w;
 }
 
-float levelVariance(int s) {
-    float u = kLowU * kLowU, v = kLowV * kLowV;
-    for (int j = s; j < 6; j++) {
-        u += kSigU[j] * kSigU[j];
-        v += kSigV[j] * kSigV[j];
-    }
-    return 0.5 * (u + v);
-}
-
 // Abramowitz-Stegun erf approximation and the black-clip bias solve, identical to
 // rawr chroma_common.glsl and the CPU reference.
 float erfApprox(float x) {
@@ -94,18 +86,14 @@ float erfApprox(float x) {
     return x < 0.0 ? -y : y;
 }
 
-float clippedMean(float mu, float a, float b) {
-    float sigma = sqrt(max(a * max(mu, 0.0) + b, 1e-12));
-    float z = mu / sigma;
-    return mu * 0.5 * (1.0 + erfApprox(z * kInvSqrt2)) + sigma * kInvSqrt2Pi * exp(-0.5 * z * z);
-}
-
 float clipBiasDelta(float m, float a, float b) {
     float mu = m;
     for (int i = 0; i < 10; i++) {
         float sigma = sqrt(max(a * max(mu, 0.0) + b, 1e-12));
-        float phi = 0.5 * (1.0 + erfApprox(mu / sigma * kInvSqrt2));
-        mu = max(mu + (m - clippedMean(mu, a, b)) / max(phi, 0.15), 0.0);
+        float z = mu / sigma;
+        float phi = 0.5 * (1.0 + erfApprox(z * kInvSqrt2));
+        float clipped = mu * phi + sigma * kInvSqrt2Pi * exp(-0.5 * z * z);
+        mu = max(mu + (m - clipped) / max(phi, 0.15), 0.0);
     }
     return mu - m;
 }
