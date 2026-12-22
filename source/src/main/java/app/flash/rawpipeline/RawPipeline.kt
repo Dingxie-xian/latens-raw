@@ -196,6 +196,66 @@ data class DisplayTransformOptions(
     }
 }
 
+/**
+ * Scene-referred display exposure meter options, following RawLens' adaptive
+ * exposure baseline (geometric-mean luminance to middle grey) and its
+ * highlight headroom guards.
+ */
+data class ExposureMeterOptions(
+    /** Scene-linear level middle grey should land on. */
+    val middleGreyTarget: Float = 0.18f,
+    /**
+     * Hard cap: the p99.5 peak (max RGB channel) after gain stays within this
+     * many stops above middle grey. RawLens' absolute 1.0 guard assumes its
+     * normalized RAW white; this pipeline's linear sRGB keeps highlight headroom
+     * above 1.0, so the cap is relative to middle grey.
+     */
+    val highlightHeadroomEv: Float = 7.5f,
+    /** Soft cap: the p95 peak after gain stays within this many stops above middle grey. */
+    val highlightSoftHeadroomEv: Float = 5.5f,
+    /** User exposure compensation in stops, applied after metering. */
+    val biasEv: Float = 0f,
+    /** Largest automatic brightening in stops. */
+    val maxLiftEv: Float = 4f,
+    /** Largest automatic darkening in stops. */
+    val maxDarkenEv: Float = 4f,
+) {
+    init {
+        require(middleGreyTarget.isFinite() && middleGreyTarget > 0f) {
+            "Expected a finite positive middle grey target."
+        }
+        require(highlightHeadroomEv.isFinite() && highlightHeadroomEv > 0f) {
+            "Expected a finite positive highlight headroom EV."
+        }
+        require(highlightSoftHeadroomEv.isFinite() && highlightSoftHeadroomEv > 0f) {
+            "Expected a finite positive soft highlight headroom EV."
+        }
+        require(biasEv.isFinite()) { "Expected a finite exposure compensation." }
+        require(maxLiftEv.isFinite() && maxLiftEv >= 0f && maxDarkenEv.isFinite() && maxDarkenEv >= 0f) {
+            "Expected finite non-negative exposure limits."
+        }
+    }
+}
+
+/** Result of [LinearRgbImage.meterExposure]. All EV values are stops. */
+data class ExposureMeterResult(
+    /** Linear gain for [DisplayTransformOptions.exposureGain]. */
+    val exposureGain: Float,
+    /** log2(exposureGain): [meterEv] plus the user bias. */
+    val correctionEv: Float,
+    /** Automatic meter EV after guard caps and limits, before bias. */
+    val meterEv: Float,
+    /** Geometric-mean luminance to middle grey EV before guards and limits. */
+    val baselineEv: Float,
+    /** Geometric mean of the sampled scene-linear luminance. */
+    val logAverageLuminance: Float,
+    /** Peak channel p95 of the sampled pixels before gain. */
+    val highlightP95: Float,
+    /** Peak channel p99.5 of the sampled pixels before gain. */
+    val highlightP995: Float,
+    val sampleCount: Int,
+)
+
 /** Owns float RGB in sensor orientation, in a scene-linear working space. Call close after use. */
 class LinearRgbImage internal constructor(
     val geometry: RawSensorGeometry,
@@ -240,6 +300,33 @@ class LinearRgbImage internal constructor(
         pixels.position(firstSample)
         pixels.limit(firstSample + sampleCount)
         destination.put(pixels)
+    }
+
+    /**
+     * Meter the scene-linear image for display exposure: the geometric-mean
+     * luminance is placed on middle grey, then the gain is capped so broad
+     * (p95) and small (p99.5) highlights stay under their headroom. Guards only
+     * limit brightening; an already-bright highlight never darkens the frame.
+     * Pass [ExposureMeterResult.exposureGain] to [encodeSrgb8].
+     */
+    @Synchronized
+    fun meterExposure(options: ExposureMeterOptions = ExposureMeterOptions()): ExposureMeterResult {
+        check(handle != 0L) { "The linear image is closed." }
+        val values = NativePipeline.meterExposure(
+            handle, width, height, options.middleGreyTarget, options.highlightHeadroomEv,
+            options.highlightSoftHeadroomEv, options.biasEv, options.maxLiftEv, options.maxDarkenEv,
+        )
+        check(values.size == 8) { "Native exposure metering returned an unexpected result." }
+        return ExposureMeterResult(
+            exposureGain = values[0],
+            correctionEv = values[1],
+            meterEv = values[2],
+            baselineEv = values[3],
+            logAverageLuminance = values[4],
+            highlightP95 = values[5],
+            highlightP995 = values[6],
+            sampleCount = values[7].toInt(),
+        )
     }
 
     /**
@@ -616,6 +703,11 @@ internal object NativePipeline {
         handle: Long, width: Int, height: Int, exposureGain: Float,
         highlightShoulder: Float, dither: Boolean, output: ByteArray,
     )
+    external fun meterExposure(
+        handle: Long, width: Int, height: Int, middleGreyTarget: Float,
+        highlightHeadroomEv: Float, highlightSoftHeadroomEv: Float, biasEv: Float,
+        maxLiftEv: Float, maxDarkenEv: Float,
+    ): FloatArray
     external fun viewPixels(handle: Long): ByteBuffer
     external fun releasePixels(handle: Long)
     external fun mergeBayer(

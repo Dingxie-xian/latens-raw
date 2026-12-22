@@ -26,3 +26,15 @@ Display encoding (C++, in `src/main/cpp/`):
   `u_highlight_shoulder` knee control (default 1), the shader's `hash01` +/-0.5 LSB dither,
   explicit 8-bit quantization and defined NaN/infinity handling. The highlight compression
   itself is from Khronos PBR Neutral (Apache-2.0, noted in the RawLens shader header).
+
+Exposure metering (C++, in `src/main/cpp/`):
+
+- `exposure_meter.h` / `exposure_meter.cpp`: the idea of placing the geometric-mean
+  luminance on middle grey and capping brightening with p95/p99.5 highlight headroom
+  guards follows RawLens' `AdaptiveDevelopmentExposure.kt` (GPL-3.0-or-later). This is an
+  independent C++ implementation; it does not include RawLens' learned `SceneExposureModel`
+  or weights. Changes: samples scene-linear sRGB pixels instead of camera RAW, uses Rec.709
+  luminance, expresses headroom as stops above middle grey (RawLens' `highlightHeadroom` /
+  `highlightSoftHeadroom` defaults are absolute scene-linear levels tied to normalized RAW
+  white), guards only cap brightening and never darken, automatic EV limits are ±4 stops and
+  user bias is applied after metering.

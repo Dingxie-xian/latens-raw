@@ -2,6 +2,7 @@
 
 #include "chroma_denoise.h"
 #include "display_transform.h"
+#include "exposure_meter.h"
 #include "burstmerge/memory_merge.h"
 #include "hdr/hdr_merge.h"
 #include "linear_color.h"
@@ -221,12 +222,12 @@ void applyColor(std::vector<float>& rgb, const std::array<float, 9>& matrix) {
     }
 }
 
-template <typename Work>
-jlong runNative(JNIEnv& env, Work&& work) {
+template <typename Result, typename Work>
+Result runNativeResult(JNIEnv& env, Work&& work) {
     try {
         return work();
     } catch (const PendingJavaException&) {
-        return 0;
+        return Result{};
     } catch (const std::bad_alloc&) {
         reportError(env, "java/lang/OutOfMemoryError", "Insufficient native memory for RAW development.");
     } catch (const std::invalid_argument& e) {
@@ -234,7 +235,12 @@ jlong runNative(JNIEnv& env, Work&& work) {
     } catch (const std::exception& e) {
         reportError(env, "java/lang/IllegalStateException", e.what());
     }
-    return 0;
+    return Result{};
+}
+
+template <typename Work>
+jlong runNative(JNIEnv& env, Work&& work) {
+    return runNativeResult<jlong>(env, std::forward<Work>(work));
 }
 
 void writeBurstReport(JNIEnv& env, const burst::MergedBayer& bayer, jintArray summary, jdoubleArray metrics) {
@@ -450,6 +456,36 @@ Java_app_flash_rawpipeline_NativePipeline_encodeDisplaySrgb8(
         env.SetByteArrayRegion(output, 0, jsize(outputBytes), reinterpret_cast<const jbyte*>(encoded.data()));
         checkJava(env);
         return 0;
+    });
+}
+
+extern "C" JNIEXPORT jfloatArray JNICALL
+Java_app_flash_rawpipeline_NativePipeline_meterExposure(
+    JNIEnv* jni, jobject, jlong handle, jint width, jint height,
+    jfloat middleGreyTarget, jfloat highlightHeadroomEv, jfloat highlightSoftHeadroomEv,
+    jfloat biasEv, jfloat maxLiftEv, jfloat maxDarkenEv
+) {
+    using namespace flash::rawpipeline;
+    auto& env = *jni;
+    return runNativeResult<jfloatArray>(env, [&]() -> jfloatArray {
+        if (!handle) throw std::invalid_argument("Unknown linear image.");
+        if (width <= 0 || height <= 0) throw std::invalid_argument("Exposure metering dimensions must be positive.");
+        auto& rgb = *reinterpret_cast<std::vector<float>*>(handle);
+        const size_t pixelCount = size_t(width) * size_t(height);
+        if (rgb.size() != pixelCount * 3) throw std::invalid_argument("Linear image dimensions do not match the buffer.");
+        const ExposureMeterOptions options{
+            middleGreyTarget, highlightHeadroomEv, highlightSoftHeadroomEv, biasEv, maxLiftEv, maxDarkenEv};
+        const auto result = meterExposure(rgb.data(), width, height, options);
+        const std::array<jfloat, 8> values{
+            result.exposureGain, result.correctionEv, result.meterEv, result.baselineEv,
+            result.logAverageLuminance, result.highlightP95, result.highlightP995,
+            static_cast<jfloat>(result.sampleCount),
+        };
+        jfloatArray output = env.NewFloatArray(jsize(values.size()));
+        if (!output) return nullptr;
+        env.SetFloatArrayRegion(output, 0, jsize(values.size()), values.data());
+        checkJava(env);
+        return output;
     });
 }
 

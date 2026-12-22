@@ -25,3 +25,7 @@ if(ANDROID)
     target_link_libraries(display_transform_test PRIVATE rawpipeline_parallel)
 endif()
 add_test(NAME display_transform COMMAND display_transform_test)
+
+add_executable(exposure_meter_test exposure_meter_test.cpp ../../main/cpp/exposure_meter.cpp)
+target_include_directories(exposure_meter_test PRIVATE ../../main/cpp)
+add_test(NAME exposure_meter COMMAND exposure_meter_test)

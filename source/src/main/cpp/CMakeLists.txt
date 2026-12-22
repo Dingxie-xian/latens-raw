@@ -27,6 +27,7 @@ add_library(rawpipeline SHARED
     single_frame.cpp
     chroma_denoise.cpp
     display_transform.cpp
+    exposure_meter.cpp
     hdr/hdr_alignment.cpp
     hdr/hdr_merge.cpp
 )
