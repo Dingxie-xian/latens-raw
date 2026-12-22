@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // CPU adaptation of the FILCamera opposed-channel Vulkan passes in vendor/filcamera.
 // Algorithm reference: darktable opposed.c by garagecoder, Iain (G'MIC), and Jens Hannoschwalm.
+// Soft-weight transition below the 0.987 clip point avoids the hard per-photosite
+// decision that produced alternating row stripes on near-clipped green samples.
 #include "fil_highlights.h"
 
 #include "raw_parallel.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <memory>
+#include <vector>
 
 namespace flash::rawpipeline {
 namespace {
@@ -14,6 +18,8 @@ namespace {
 constexpr int kCell = 3;
 constexpr int kRadius = 3;
 constexpr int kStatisticsPartitions = 4;
+// Reconstruction weight ramps from 0 at kSoftLowRatio * clip to 1 at clip.
+constexpr float kSoftLowRatio = 0.95f;
 
 int site(int x, int y) {
     return (y & 1) * 2 + (x & 1);
@@ -44,18 +50,25 @@ float opposing(const float* bayer, const BayerRaster& raster, int x, int y, int 
     return mean * mean * mean;
 }
 
-} // namespace
+struct HighlightGeometry {
+    int maskWidth = 0;
+    int maskHeight = 0;
+    std::vector<uint8_t> expanded; // OR of clipped-cell masks within +-kRadius cells
+    std::array<float, 3> offsets{};
+};
 
-void reconstructFilHighlights(float* bayer, const BayerRaster& raster,
-                              const std::array<float, 3>& clip) {
+HighlightGeometry buildGeometry(const float* bayer, const BayerRaster& raster,
+                                const std::array<float, 3>& clip, int workers) {
     const int width = raster.width;
     const int height = raster.height;
-    [[maybe_unused]] const int workers = rawWorkers(size_t(width) * height);
-    const int maskWidth = (width + kCell - 1) / kCell;
-    const int maskHeight = (height + kCell - 1) / kCell;
+    HighlightGeometry g;
+    g.maskWidth = (width + kCell - 1) / kCell;
+    g.maskHeight = (height + kCell - 1) / kCell;
+    const int maskWidth = g.maskWidth;
+    const int maskHeight = g.maskHeight;
     std::vector<uint8_t> mask(size_t(maskWidth) * maskHeight);
     std::vector<uint8_t> horizontal(mask.size());
-    std::vector<uint8_t> expanded(mask.size());
+    g.expanded.assign(mask.size(), 0);
 
     #pragma omp parallel for schedule(static) num_threads(workers) if(workers > 1)
     for (int y = 0; y < maskHeight; ++y) {
@@ -87,7 +100,7 @@ void reconstructFilHighlights(float* bayer, const BayerRaster& raster,
             for (int yy = std::max(0, y - kRadius); yy <= std::min(maskHeight - 1, y + kRadius); ++yy) {
                 colors |= horizontal[size_t(yy) * maskWidth + x];
             }
-            expanded[size_t(y) * maskWidth + x] = colors;
+            g.expanded[size_t(y) * maskWidth + x] = colors;
         }
     }
 
@@ -106,7 +119,7 @@ void reconstructFilHighlights(float* bayer, const BayerRaster& raster,
         const int end = start + blockRows + (partition < extraRows);
         Statistics local;
         for (int y = start; y < end; ++y) {
-            const auto* active = expanded.data() + size_t(y / kCell) * maskWidth;
+            const auto* active = g.expanded.data() + size_t(y / kCell) * maskWidth;
             const auto* row = bayer + size_t(y) * width;
             for (int tile = 0; tile < maskWidth; ++tile) {
                 const uint8_t colors = active[tile];
@@ -122,7 +135,6 @@ void reconstructFilHighlights(float* bayer, const BayerRaster& raster,
         }
         partial[partition] = local;
     }
-    std::array<float, 3> offsets{};
     for (int color = 0; color < 3; ++color) {
         double sum = 0;
         int count = 0;
@@ -130,34 +142,56 @@ void reconstructFilHighlights(float* bayer, const BayerRaster& raster,
             sum += worker.sums[color];
             count += worker.counts[color];
         }
-        if (count > 100) offsets[color] = static_cast<float>(sum / count);
+        if (count > 100) g.offsets[color] = static_cast<float>(sum / count);
     }
+    return g;
+}
 
-    // Keep the original neighborhood immutable until all clipped samples are evaluated.
+} // namespace
+
+void reconstructFilHighlights(float* bayer, const BayerRaster& raster,
+                              const std::array<float, 3>& clip) {
+    const int width = raster.width;
+    const int height = raster.height;
+    [[maybe_unused]] const int workers = rawWorkers(size_t(width) * height);
+    const HighlightGeometry g = buildGeometry(bayer, raster, clip, workers);
+    const int maskWidth = g.maskWidth;
+    std::array<float, 3> low{};
+    for (int color = 0; color < 3; ++color) low[color] = clip[color] * kSoftLowRatio;
+
+    // Keep the original neighborhood immutable until all recovered samples are evaluated.
     std::unique_ptr<float[]> recovered(new float[size_t(width) * height]);
     #pragma omp parallel for schedule(static) num_threads(workers) if(workers > 1)
     for (int y = 0; y < height; ++y) {
         const size_t row = size_t(y) * width;
-        const auto* clipped = mask.data() + size_t(y / kCell) * maskWidth;
+        const auto* active = g.expanded.data() + size_t(y / kCell) * maskWidth;
         for (int tile = 0; tile < maskWidth; ++tile) {
-            if (!clipped[tile]) continue;
+            const uint8_t colors = active[tile];
+            if (!colors) continue;
             for (int x = tile * kCell; x < std::min((tile + 1) * kCell, width); ++x) {
                 const int color = raster.cfa[site(x, y)];
+                if (!(colors & (1u << color))) continue;
                 const float value = bayer[row + x];
-                if (value >= clip[color]) {
-                    recovered[row + x] = std::max(value, opposing(bayer, raster, x, y, color) + offsets[color]);
-                }
+                if (value <= low[color]) continue;
+                float weight = (value - low[color]) / (clip[color] - low[color]);
+                if (weight > 1.0f) weight = 1.0f;
+                const float estimate = opposing(bayer, raster, x, y, color) + g.offsets[color];
+                const float lifted = std::max(value, estimate);
+                recovered[row + x] = value + weight * (lifted - value);
             }
         }
     }
     #pragma omp parallel for schedule(static) num_threads(workers) if(workers > 1)
     for (int y = 0; y < height; ++y) {
         const size_t row = size_t(y) * width;
-        const auto* clipped = mask.data() + size_t(y / kCell) * maskWidth;
+        const auto* active = g.expanded.data() + size_t(y / kCell) * maskWidth;
         for (int tile = 0; tile < maskWidth; ++tile) {
-            if (!clipped[tile]) continue;
+            const uint8_t colors = active[tile];
+            if (!colors) continue;
             for (int x = tile * kCell; x < std::min((tile + 1) * kCell, width); ++x) {
-                if (bayer[row + x] >= clip[raster.cfa[site(x, y)]]) bayer[row + x] = recovered[row + x];
+                const int color = raster.cfa[site(x, y)];
+                if (!(colors & (1u << color))) continue;
+                if (bayer[row + x] > low[color]) bayer[row + x] = recovered[row + x];
             }
         }
     }

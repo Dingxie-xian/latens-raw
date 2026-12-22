@@ -6,6 +6,8 @@
 // reduction and existing green-buffer scratch. No image/statistics CPU round trip.
 // Work in white-balanced CFA, BEFORE lens shading. Thresholds therefore refer to
 // actual sensor saturation, including the two independently calibrated green sites.
+// Modified by Raw Pipeline: pass 10 blends the reconstruction with a linear soft
+// weight between 0.95 and 1.0 of the clip point instead of a binary threshold.
 shared float highlightSums[768];
 shared float highlightCounts[768];
 shared uint highlightActiveBlock;
@@ -116,8 +118,16 @@ void highlights(uint pass,uint x,uint y) {
         }
     } else if(pass==10) {
         if(!inside || p[52]==0) return;
-        uint channel=p[16+site(int(x),int(y))];float v=c(int(x),int(y));
-        if(v>=clipAt(int(x),int(y))) v=max(v,opposing(int(x),int(y),color3(channel))+f(p[49]+color3(channel)));
+        uint channel=p[16+site(int(x),int(y))],cc=color3(channel);
+        float v=c(int(x),int(y)),clip=clipAt(int(x),int(y)),low=.95*clip;
+        if(v>low) {
+            uint mask=p[p[47]+(y/3)*mw+x/3];
+            if((mask&(1u<<cc))!=0) {
+                float weight=min((v-low)/(clip-low),1.0);
+                float lifted=max(v,opposing(int(x),int(y),cc)+f(p[49]+cc));
+                v+=weight*(lifted-v);
+            }
+        }
         green[y*p[0]+x]=v; // separate destination: no read/write neighborhood races
     } else if(pass==11) {
         if(!inside) return;

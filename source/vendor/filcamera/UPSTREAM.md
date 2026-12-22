@@ -20,3 +20,11 @@ The Vulkan device, queue and downstream RCD come from the RAW pipeline.
 reconstruction. It uses the same 3 × 3 clipping grid, separable dilation,
 opposed-channel estimate and offset thresholds. CPU and GPU floating-point
 reductions can round differently.
+
+Raw Pipeline modification: the reconstruction at the clip point is softened.
+Both the CPU adaptation and `highlights.glsl` pass 10 keep the original
+reconstructed value at or above the clip point (weight 1) but linearly blend
+the reconstruction in between `0.95 * clip` (weight 0) and `clip` (weight 1).
+This removes the hard per-photosite switch on near-clipped samples that caused
+alternating row stripes in flat highlight areas. The clip threshold itself
+(0.987), mask layout, offsets, and the reconstruction formula are unchanged.
