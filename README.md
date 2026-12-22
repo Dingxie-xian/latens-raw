@@ -14,9 +14,9 @@ For HDR and other computational photography workflows, Latens provides a single-
 Camera2 RAW_SENSOR + matching per-frame metadata
   → RAW16 unpack, CFA / geometry, black and white levels, saturation
   → FILCamera-derived single-frame highlight reconstruction
-  → optional lens shading correction
   → RCD demosaic
   → chroma denoise
+  → optional lens shading correction (in camera RGB after denoising)
   → white balance + color transform
   → scene-linear RGB Float32, in sensor orientation
 ```
@@ -24,6 +24,10 @@ Camera2 RAW_SENSOR + matching per-frame metadata
 The default color transform targets linear sRGB when suitable Camera2 metadata is available; applications can provide an explicit transform. Both highlight reconstruction and lens shading correction can be disabled. Fully clipped information cannot be recovered from a single RAW frame.
 
 The project brings these stages together in a single Android library, with Camera2 metadata handling, device-aware CPU/GPU execution and memory optimizations. Component attribution and licensing are documented in [third-party notices](THIRD_PARTY_NOTICES.md).
+
+The default color transform resolves DNG-style camera calibration from the camera's static colour tags and this frame's as-shot neutral, falling back to the Camera2 white balance and colour matrix when that is unavailable (`SingleRawOptions(colorTransformSource = ColorTransformSource.CAMERA2_HAL)` forces the Camera2 path). Highlight reconstruction uses a linear soft weight between `0.95 × clip` and the 0.987 clip point: at and above clip it matches the original opposed result, and near-clipped pixels blend continuously instead of switching at a hard threshold. Chroma denoising is driven by a green-channel noise model derived from `SENSOR_NOISE_PROFILE` (skipped when the camera does not report one). On Vulkan routes the rawr chroma denoiser runs on the GPU, and RGB-domain lens shading and the linear colour matrix are applied in its final shader pass.
+
+The optional display path, `LinearRgbImage.encodeSrgb8(DisplayTransformOptions)`, encodes the linear result to interleaved 8-bit sRGB in sensor orientation following RawLens' Basic / Photographic neutral transform: optional linear exposure gain, a peak-ratio highlight shoulder with path-to-white desaturation, the sRGB OETF and hash dither. It uses a Vulkan compute shader when a Vulkan context already exists and the CPU implementation otherwise. `LinearRgbImage.meterExposure(ExposureMeterOptions)` suggests the exposure gain from the linear image: geometric-mean luminance is placed on middle grey and brightening is capped by broad (p95) and small (p99.5) highlight headroom budgets above middle grey; the guards only limit brightening and never darken an already-bright highlight. Rotation, EXIF, JPEG/HEIF encoding and file saving remain the host's responsibility.
 
 ## Performance-oriented execution
 
@@ -36,11 +40,11 @@ Supported build target: Android 10 / API 29 or later, `arm64-v8a`, and a Camera2
 
 ## Use the AAR
 
-The [v0.3.0 AAR](artifacts/latens-v0.3.0-release.aar) targets ARM64. SHA-256: `41336656edc934b1b6c97984a39f2d1b95f86f2207b5db0bdb3f872e4d113eaf`. Add it to the host application's `libs` folder and include it as a local dependency. The host needs the Kotlin standard library.
+The [v0.3.1 AAR](artifacts/latens-v0.3.1-release.aar) targets ARM64. SHA-256: `a505d00353fc928476beec006d5ffa1ca4308ef2df54340b9db156f87ca68953`. Add it to the host application's `libs` folder and include it as a local dependency. The host needs the Kotlin standard library.
 
 ```kotlin
 dependencies {
-    implementation(files("libs/latens-v0.3.0-release.aar"))
+    implementation(files("libs/latens-v0.3.1-release.aar"))
 }
 ```
 
@@ -85,6 +89,6 @@ The [validation notes](docs/VALIDATION.md) describe the single-frame release. Th
 
 ## License and attribution
 
-Original project contributions in v0.3.0 are licensed under **GPL-3.0-only**. Third-party code retains its file and component licenses. See [LICENSE](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md) for the full texts, credits and provenance.
+Original project contributions in v0.3.1 are licensed under **GPL-3.0-only**. Third-party code retains its file and component licenses. See [LICENSE](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md) for the full texts, credits and provenance.
 
 Corresponding source for the AAR is provided with the release. Follow GPLv3's source and notice requirements when distributing the library.

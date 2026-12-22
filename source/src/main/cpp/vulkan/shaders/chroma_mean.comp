@@ -1,0 +1,24 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// SPDX-License-Identifier: GPL-3.0-only
+// Half resolution: per 2x2 block the linear channel mean and the fraction of channel samples
+// clipped at black. Mirrors the mean stage of chroma_denoise.cpp.
+layout(local_size_x = 16, local_size_y = 16) in;
+layout(std430, set = 0, binding = 1) writeonly buffer Mean { vec4 mean[]; };
+#include "chroma_common.glsl"
+
+void main() {
+    uvec2 hp = gl_GlobalInvocationID.xy;
+    if (hp.x >= p.dims.z || hp.y >= p.dims.w) return;
+    vec3 sum = vec3(0.0);
+    float zero = 0.0;
+    for (uint dy = 0u; dy < 2u; dy++) {
+        for (uint dx = 0u; dx < 2u; dx++) {
+            uvec2 q = min(hp * 2u + uvec2(dx, dy), p.dims.xy - 1u);
+            vec3 v = loadRgb(q.x, q.y);
+            sum += v;
+            zero += dot(vec3(lessThanEqual(v, vec3(0.0))), vec3(1.0));
+        }
+    }
+    mean[hp.y * p.dims.z + hp.x] = vec4(sum * 0.25, zero / 12.0);
+}

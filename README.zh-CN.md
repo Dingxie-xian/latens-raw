@@ -10,9 +10,9 @@ Latens（原名 RAW Pipeline）将一帧 Android Camera2 Bayer `RAW_SENSOR` 和�
 Camera2 RAW_SENSOR 与同帧元数据
   → RAW16 解包、CFA/传感器几何、黑白电平与饱和标记
   → FILCamera 单帧高光重建
-  → 可选镜头阴影校正
   → RCD 去马赛克
   → 色度降噪
+  → 可选镜头阴影校正（在降噪之后的相机 RGB 域）
   → 白平衡与色彩变换
   → 传感器方向的线性 RGB Float32
 ```
@@ -20,6 +20,10 @@ Camera2 RAW_SENSOR 与同帧元数据
 当 Camera2 元数据足够时，默认目标是线性 sRGB；调用方也可以传入自己的变换。高光重建和镜头阴影均可关闭。单张 RAW 中完全饱和而缺失的真实细节无法凭空恢复。
 
 项目围绕单帧显影组织这些步骤，并针对 Camera2 元数据、Android CPU／GPU 调度和内存访问进行了适配与优化。组件来源和许可见[第三方声明](THIRD_PARTY_NOTICES.md)。
+
+默认用 `CameraCharacteristics` 的 DNG 风格颜色标定配合本帧 as-shot neutral 解析线性 sRGB，相机不提供可用标定时回退到 Camera2 白平衡与色彩矩阵（`ColorTransformSource.CAMERA2_HAL` 可强制走 Camera2 路线）。高光重建使用软权重过渡：`0.95 × clip` 到 0.987 clip 点线性升到 1，clip 点及以上与原 opposed 一致，避免近剪切像素被硬阈值切成条纹。色度降噪由 `SENSOR_NOISE_PROFILE` 推得的绿色通道噪声模型驱动（相机未报告时跳过）；Vulkan 路线上色度降噪在 GPU 上运行，RGB 域镜头阴影与线性色彩矩阵在其结束着色器里一并完成。
+
+可选的显示路径 `LinearRgbImage.encodeSrgb8(DisplayTransformOptions)` 按 RawLens Basic / Photographic neutral 把线性结果编码为传感器方向的 8-bit sRGB（线性曝光增益、峰值比例高光肩部压缩与向白去饱和、sRGB OETF、hash 抖动；已有 Vulkan 上下文时用 GPU 计算着色器，否则回退 CPU）。`LinearRgbImage.meterExposure(ExposureMeterOptions)` 从线性图统计建议曝光增益：几何平均亮度落到中灰目标，提亮受 p95/p99.5 相对中灰的高光余量预算约束，护栏只限制提亮、不压暗画面。旋转、EXIF、JPEG/HEIF 编码和文件保存仍由宿主完成。
 
 ## 计算与性能
 
@@ -32,7 +36,7 @@ Camera2 RAW_SENSOR 与同帧元数据
 
 ## 接入与构建
 
-从 [v0.3.0 AAR](artifacts/latens-v0.3.0-release.aar) 引入库，在 Camera2 会话中配置 `RawSingleCapture.surface`，然后在采集回调内用 `RawPipeline.process(capture, SingleRawOptions())` 显影。结果 `LinearRgbImage` 使用后须关闭；通过 `copyRowsTo` 按行复制 Float32 RGB。请参阅 [英文首页示例](README.md#use-the-aar)和[技术说明](docs/TECHNOLOGY.md)。从 v0.2.1 升级时，需要将 `app.flash.rawpipeline` 导入路径改为 `com.dingxie.latens`。旧包名仍可使用 [v0.2.1 发行版](https://github.com/Dingxie-xian/latens-raw/releases/tag/v0.2.1)。
+从 [v0.3.1 AAR](artifacts/latens-v0.3.1-release.aar) 引入库，在 Camera2 会话中配置 `RawSingleCapture.surface`，然后在采集回调内用 `RawPipeline.process(capture, SingleRawOptions())` 显影。结果 `LinearRgbImage` 使用后须关闭；通过 `copyRowsTo` 按行复制 Float32 RGB。请参阅 [英文首页示例](README.md#use-the-aar)和[技术说明](docs/TECHNOLOGY.md)。从 v0.2.1 升级时，需要将 `app.flash.rawpipeline` 导入路径改为 `com.dingxie.latens`。旧包名仍可使用 [v0.2.1 发行版](https://github.com/Dingxie-xian/latens-raw/releases/tag/v0.2.1)。
 
 使用 JDK 17 或 21、Android SDK 36、NDK `28.2.13676358` 和 CMake `3.22.1`，在 `source` 目录运行：
 
@@ -44,6 +48,6 @@ Windows 使用 `gradlew.bat assembleRelease`。首次构建可能下载 Gradle �
 
 ## 开源许可
 
-v0.3.0 的项目原创部分采用 **GPL-3.0-only**。上游代码沿用各自的许可证。[LICENSE](LICENSE) 提供 GPLv3 全文，原作者、代码来源和修改记录见[第三方声明](THIRD_PARTY_NOTICES.md)。
+v0.3.1 的项目原创部分采用 **GPL-3.0-only**。上游代码沿用各自的许可证。[LICENSE](LICENSE) 提供 GPLv3 全文，原作者、代码来源和修改记录见[第三方声明](THIRD_PARTY_NOTICES.md)。
 
 发布页提供 AAR 的对应源码。再分发本库时请按 GPLv3 提供对应源码和许可声明。

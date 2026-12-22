@@ -19,6 +19,22 @@ foreach(pass IN ITEMS 0 6 12 7 8 9 10 13)
     list(APPEND shader_inputs "${binary}")
 endforeach()
 
+foreach(shader_name IN ITEMS
+    chroma_mean.comp chroma_bias.comp chroma_pre.comp
+    chroma_atrous.comp chroma_shrink.comp chroma_final.comp
+    display_encode.comp
+)
+    set(source "${shader_dir}/${shader_name}")
+    set(binary "${shader_build_dir}/${shader_name}.spv")
+    add_custom_command(
+        OUTPUT "${binary}"
+        COMMAND "${RAW_GLSLC}" --target-env=vulkan1.1 -O "-I${shader_dir}" "${source}" -o "${binary}"
+        DEPENDS "${source}" "${shader_dir}/chroma_common.glsl"
+        VERBATIM
+    )
+    list(APPEND shader_inputs "${binary}")
+endforeach()
+
 set(fil_rcd "${shader_build_dir}/rcd_fil.comp.spv")
 add_custom_command(
     OUTPUT "${fil_rcd}"
@@ -38,5 +54,5 @@ add_custom_command(
     VERBATIM
 )
 target_sources(rawpipeline PRIVATE vulkan/raw_vulkan.cpp vulkan/fil_pipeline.cpp
-               vulkan/vulkan_compute.cpp "${shader_header}")
+               vulkan/chroma_pipeline.cpp vulkan/vulkan_compute.cpp "${shader_header}")
 target_include_directories(rawpipeline PRIVATE "${shader_build_dir}")

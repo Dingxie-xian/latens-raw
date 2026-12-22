@@ -1,5 +1,11 @@
 # Release validation
 
+## Latens v0.3.1
+
+v0.3.1 carries the 2026-12 single-frame pipeline work into the Latens package: soft-weight opposed highlight reconstruction, DNG-style camera colour calibration with `CameraColorRepair`/`SceneLinearColorResolver`, the RawLens Basic / Photographic neutral display encoder (`LinearRgbImage.encodeSrgb8`), scene-referred exposure metering (`LinearRgbImage.meterExposure`), the Vulkan chroma denoiser with RGB-domain lens shading and colour matrix in its final pass, GPU display encoding, and `kmp_set_blocktime(0)` for idle OpenMP workers.
+
+The Android ARM64 `assembleRelease` build passed with JDK 21, SDK 36, NDK 28.2.13676358 and CMake 3.22.1. The desktop C++ unit tests for the display transform and the exposure meter passed (`ctest`: 2/2). The corresponding source archive is recorded in [SOURCE_MANIFEST.json](../source/SOURCE_MANIFEST.json). The v0.2.0-era benchmarks, device traces and development evidence remain on the [compat/v0.2.0 branch](https://github.com/Dingxie-xian/latens-raw/tree/compat/v0.2.0).
+
 ## Latens v0.3.0
 
 The v0.3.0 release renames the Android package to `com.dingxie.latens` and the AAR and native library to Latens. It uses the v0.2.1 single-frame processing algorithms. The Android ARM64 release, instrumentation build and lint passed with JDK 21, SDK 36, NDK 28.2.13676358 and CMake 3.22.1. The corresponding source archive was independently rebuilt.

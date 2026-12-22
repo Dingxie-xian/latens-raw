@@ -1,0 +1,30 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// SPDX-License-Identifier: GPL-3.0-only
+// Half resolution: per 2x2 block the mean of (U', V', Y') after the per-channel VST, plus the
+// untouched half-resolution noisy Y' used as the fine-band luma reference.
+layout(local_size_x = 16, local_size_y = 16) in;
+layout(std430, set = 0, binding = 2) readonly buffer Delta { vec4 delta[]; };
+layout(std430, set = 0, binding = 3) writeonly buffer Fine { vec4 fine[]; };
+layout(std430, set = 0, binding = 5) writeonly buffer Accum { vec4 accum[]; };
+layout(std430, set = 0, binding = 6) writeonly buffer NoisyY { float noisyY[]; };
+#include "chroma_common.glsl"
+
+void main() {
+    uvec2 hp = gl_GlobalInvocationID.xy;
+    if (hp.x >= p.dims.z || hp.y >= p.dims.w) return;
+    uint hi = hp.y * p.dims.z + hp.x;
+    vec4 dl = delta[hi];
+    float conf = dl.a;
+    vec3 sum = vec3(0.0);
+    for (uint dy = 0u; dy < 2u; dy++) {
+        for (uint dx = 0u; dx < 2u; dx++) {
+            uvec2 q = min(hp * 2u + uvec2(dx, dy), p.dims.xy - 1u);
+            sum += toAxes(vstForward(loadRgb(q.x, q.y) + dl.rgb));
+        }
+    }
+    vec3 ax = sum * 0.25;
+    fine[hi] = vec4(ax.x * conf, ax.y * conf, ax.z, 0.0);
+    accum[hi] = vec4(0.0, 0.0, ax.z, conf);
+    noisyY[hi] = ax.z;
+}

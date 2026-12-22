@@ -1,5 +1,6 @@
 #pragma once
 
+#include "chroma_denoise.h"
 #include "raw_develop.h"
 
 namespace flash::rawpipeline {
@@ -12,8 +13,8 @@ struct SingleFrameTimings {
 
 SingleDevelopedFrame processSingleFrame(
     const RawPlane& raw, const BayerRaster& raster, const std::array<float, 3>& whiteBalance,
-    const std::array<float, 9>& matrix, float iso, RawDevelopmentBackend backend, bool highlights,
-    SingleFrameTimings& timings
+    const std::array<float, 9>& matrix, const ChromaNoiseModel& noise, RawDevelopmentBackend backend,
+    bool highlights, SingleFrameTimings& timings
 );
 
 } // namespace flash::rawpipeline

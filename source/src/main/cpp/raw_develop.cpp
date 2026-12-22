@@ -60,15 +60,12 @@ ShadingRow shadingRow(int y, const BayerRaster& raster, const ShadingGrid& grid)
             grid.gains.data() + size_t(rows.upper) * grid.columns * 4, rows.fraction};
 }
 
-float finishSingleBayer(float* mosaic, const BayerRaster& raster, const ShadingGrid& grid,
+float finishSingleBayer(float* mosaic, const BayerRaster& raster,
                         const std::array<float, 3>& whiteBalance, bool undoBalance) {
-    const auto columns = shadingColumns(raster, grid);
-    const bool shade = !columns.empty();
     float maxBayer = 1.0f;
     [[maybe_unused]] const int workers = rawWorkers(size_t(raster.width) * raster.height);
     #pragma omp parallel for schedule(static) num_threads(workers) if(workers > 1) reduction(max:maxBayer)
     for (int y = 0; y < raster.height; ++y) {
-        const ShadingRow shading = shade ? shadingRow(y, raster, grid) : ShadingRow{};
         const int firstSite = (y & 1) * 2;
         const std::array gains{whiteBalance[raster.cfa[firstSite]], whiteBalance[raster.cfa[firstSite + 1]]};
         auto* row = mosaic + size_t(y) * raster.width;
@@ -77,8 +74,7 @@ float finishSingleBayer(float* mosaic, const BayerRaster& raster, const ShadingG
             const float restored = undoBalance ? row[x] / gains[phase] : row[x];
             // RCD headroom uses the maximum before lens gain.
             maxBayer = std::max(maxBayer, restored);
-            if (shade) row[x] = restored * shading.gain(columns[x], raster.shadingChannels[firstSite + phase]);
-            else if (undoBalance) row[x] = restored;
+            row[x] = restored;
         }
     }
     return maxBayer;
@@ -190,16 +186,16 @@ SingleDevelopedFrame developSingleCpu(
 
     float maxBayer;
     {
-        TraceSection trace("Flash FIL CPU lens shading");
-        const auto started = PipelineClock::now();
-        maxBayer = finishSingleBayer(mosaic.get(), raster, raw.shading, whiteBalance, highlights);
-        timings.shadingMs = elapsedMs(started);
+        TraceSection trace("Flash FIL CPU restore");
+        maxBayer = finishSingleBayer(mosaic.get(), raster, whiteBalance, highlights);
+        // Lens shading moved to the RGB domain after chroma denoise; timings.shadingMs is
+        // recorded by the caller for that stage.
+        timings.shadingMs = 0;
     }
 
     TraceSection trace("Flash CPU RCD");
     const auto started = PipelineClock::now();
-    auto rgb = demosaicRcd(mosaic.get(), size_t(width) * height, width, height, raster.cfa,
-                           calibration.shadingHeadroom * maxBayer);
+    auto rgb = demosaicRcd(mosaic.get(), size_t(width) * height, width, height, raster.cfa, maxBayer);
     timings.demosaicMs = elapsedMs(started);
     return {std::move(rgb), saturated, RawDevelopmentBackend::Cpu};
 }
@@ -230,6 +226,29 @@ RawCalibration validateRawPlane(const RawPlane& raw, const BayerRaster& raster) 
     }
     calibration.shadingHeadroom = shadingHeadroom(raw.shading);
     return calibration;
+}
+
+void applyRgbShading(std::vector<float>& rgb, const BayerRaster& raster, const ShadingGrid& grid) {
+    if (grid.gains.empty()) return;
+    if (raster.width < 2 || raster.height < 2 ||
+        rgb.size() != size_t(raster.width) * size_t(raster.height) * 3) {
+        throw std::invalid_argument("Invalid RGB image or shading grid.");
+    }
+    const auto columns = shadingColumns(raster, grid);
+    [[maybe_unused]] const int workers = rawWorkers(size_t(raster.width) * raster.height);
+    #pragma omp parallel for schedule(static) num_threads(workers) if(workers > 1)
+    for (int y = 0; y < raster.height; ++y) {
+        const auto shading = shadingRow(y, raster, grid);
+        float* line = rgb.data() + size_t(y) * raster.width * 3;
+        for (int x = 0; x < raster.width; ++x) {
+            const float red = shading.gain(columns[x], 0);
+            const float green = 0.5f * (shading.gain(columns[x], 1) + shading.gain(columns[x], 2));
+            const float blue = shading.gain(columns[x], 3);
+            line[x * 3] *= red;
+            line[x * 3 + 1] *= green;
+            line[x * 3 + 2] *= blue;
+        }
+    }
 }
 
 SingleDevelopedFrame developSingleRaw(

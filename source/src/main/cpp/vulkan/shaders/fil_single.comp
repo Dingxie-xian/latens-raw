@@ -15,8 +15,9 @@ int mirror(int x, int n) { return x < 0 ? -x : (x >= n ? 2 * n - 2 - x : x); }
 uint site(int x, int y) { return uint((y & 1) * 2 + (x & 1)); }
 float c(int x, int y) { return cfa[mirror(y, int(p[1])) * int(p[0]) + mirror(x, int(p[0]))]; }
 
-// The old film app's final pass is constant-folded away. Camera2 shading is
-// applied separately below, after dividing the temporary white balance out.
+// The old film app's final pass is constant-folded away. The temporary white
+// balance is divided back out below; Camera2 lens shading is not applied here
+// (it follows chroma denoise on the RGB side).
 float shade(uint channel, uint x, uint y) { return 1.0; }
 #include "highlights.glsl"
 
@@ -72,24 +73,6 @@ void prepare(uvec2 pixel) {
 #if FIL_FIXED_PASS == 13
 shared uint maxBayer;
 
-float lensGain(uvec2 pixel, uint channel) {
-    uint cols = p[8];
-    if (cols == 0u) return 1.0;
-    uint gridStart = p[14];
-    uint axes = gridStart + cols * p[9] * 4u;
-    uint column = axes + 3u * pixel.x;
-    uint row = axes + 3u * (p[0] + pixel.y);
-    uint left = p[column] * 4u;
-    uint right = p[column + 1u] * 4u;
-    uint top = gridStart + p[row] * cols * 4u + channel;
-    uint bottom = gridStart + p[row + 1u] * cols * 4u + channel;
-    float a = f(top + left), b = f(top + right);
-    float c0 = f(bottom + left), d = f(bottom + right);
-    float topGain = fma(b - a, f(column + 2u), a);
-    float bottomGain = fma(d - c0, f(column + 2u), c0);
-    return fma(bottomGain - topGain, f(row + 2u), topGain);
-}
-
 void finish(uvec2 pixel) {
     if (gl_LocalInvocationIndex == 0u) maxBayer = 0u;
     barrier();
@@ -99,7 +82,7 @@ void finish(uvec2 pixel) {
         float value = p[52] == 0u ? cfa[index] : green[index];
         if (p[29] != 0) value /= f(25 + p[16 + s]);
         if (value > 1.0) atomicMax(maxBayer, floatBitsToUint(value));
-        cfa[index] = value * lensGain(pixel, p[10 + s]);
+        cfa[index] = value;
     }
     barrier();
     if (gl_LocalInvocationIndex == 0u && maxBayer != 0u) atomicMax(p[53], maxBayer);

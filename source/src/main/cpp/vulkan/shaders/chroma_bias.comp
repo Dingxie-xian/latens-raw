@@ -1,0 +1,56 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// SPDX-License-Identifier: GPL-3.0-only
+// Half resolution: smooth the channel means (7x7 taps, step 2) and solve the clip-bias
+// correction per channel, gated by the local fraction of clipped samples.
+layout(local_size_x = 16, local_size_y = 16) in;
+layout(std430, set = 0, binding = 1) readonly buffer Mean { vec4 mean[]; };
+layout(std430, set = 0, binding = 2) writeonly buffer Delta { vec4 delta[]; };
+#include "chroma_common.glsl"
+
+// exp(-(i^2 + j^2) / 5.12) for the 7x7 tap loop, precomputed like the CPU reference table.
+const float kGaussian[49] = float[49](
+    0.0297292229, 0.0789403841, 0.141830176, 0.172421649, 0.141830176, 0.0789403841, 0.0297292229,
+    0.0789403841, 0.209611416, 0.376603484, 0.45783338, 0.376603484, 0.209611416, 0.0789403841,
+    0.141830176, 0.376603484, 0.676633894, 0.822577596, 0.676633894, 0.376603484, 0.141830176,
+    0.172421649, 0.45783338, 0.822577596, 1, 0.822577596, 0.45783338, 0.172421649,
+    0.141830176, 0.376603484, 0.676633894, 0.822577596, 0.676633894, 0.376603484, 0.141830176,
+    0.0789403841, 0.209611416, 0.376603484, 0.45783338, 0.376603484, 0.209611416, 0.0789403841,
+    0.0297292229, 0.0789403841, 0.141830176, 0.172421649, 0.141830176, 0.0789403841, 0.0297292229
+);
+const float kGaussianTotal = 15.254217147827148;
+
+// The 7x7 tap loop reads a 28x28 half-resolution tile around each 16x16 workgroup; loading it
+// once into shared memory replaces 49 global vec4 loads per pixel with one tile load.
+shared vec4 kTile[28][28];
+
+void main() {
+    uvec2 hp = gl_GlobalInvocationID.xy;
+    ivec2 hd = ivec2(p.dims.zw);
+    const ivec2 base = ivec2(gl_WorkGroupID.xy * 16u);
+    for (uint idx = gl_LocalInvocationIndex; idx < 28u * 28u; idx += 256u) {
+        const int ty = int(idx / 28u) - 6;
+        const int tx = int(idx % 28u) - 6;
+        const ivec2 q = clamp(base + ivec2(tx, ty), ivec2(0), hd - 1);
+        kTile[idx / 28u][idx % 28u] = mean[q.y * hd.x + q.x];
+    }
+    barrier();
+    if (hp.x >= p.dims.z || hp.y >= p.dims.w) return;
+    const ivec2 local = ivec2(hp) - base;
+    vec4 acc = vec4(0.0);
+    for (int j = -3; j <= 3; j++) {
+        for (int i = -3; i <= 3; i++) {
+            acc += kGaussian[(j + 3) * 7 + i + 3] * kTile[local.y + j * 2 + 6][local.x + i * 2 + 6];
+        }
+    }
+    acc /= kGaussianTotal;
+    float gate = smoothstep(0.0, 0.02, acc.w);
+    vec3 d = vec3(0.0);
+    if (gate > 0.0) {
+        d = vec3(clipBiasDelta(acc.r, p.noise.x, p.noise.y),
+                 clipBiasDelta(acc.g, p.noise.x, p.noise.y),
+                 clipBiasDelta(acc.b, p.noise.x, p.noise.y)) * gate;
+    }
+    float conf = 1.0 - smoothstep(kClipFadeLo, kClipFadeHi, acc.w);
+    delta[hp.y * p.dims.z + hp.x] = vec4(d, conf);
+}

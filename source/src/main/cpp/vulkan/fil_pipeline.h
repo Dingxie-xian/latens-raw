@@ -23,7 +23,7 @@ public:
     void record(VkCommandBuffer command, VkQueryPool timestamps) const;
     const vkcompute::Buffer& bayer() const;
     const vkcompute::Buffer& parameters() const;
-    SingleBayerVulkan readReport(float shadingHeadroom) const;
+    SingleBayerVulkan readReport() const;
 
 private:
     struct FrameBuffers;

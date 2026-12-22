@@ -1,0 +1,69 @@
+#version 450
+// SPDX-License-Identifier: GPL-3.0-or-later
+// GPU display encoding: scene-linear sRGB -> sRGB 8-bit. Mirrors display_transform.cpp
+// (RawLens Basic / Photographic neutral, RawLens hash01 dither, sRGB OETF) and writes
+// one RGBA8 word per pixel. The full-resolution linear RGB plane uses the same even row
+// band split as the chroma pipeline so every storage buffer stays below the 128 MB range.
+layout(local_size_x = 16, local_size_y = 16) in;
+layout(std430, set = 0, binding = 0) readonly buffer RgbTop { float rgbTop[]; };
+layout(std430, set = 0, binding = 1) readonly buffer RgbBottom { float rgbBottom[]; };
+layout(std430, set = 0, binding = 2) writeonly buffer Output { uint pixels[]; };
+
+layout(push_constant) uniform DisplayParams {
+    uvec4 dims;   // x = width, y = height, z = band rows, w = dither flag
+    vec4 params;  // x = exposure gain, y = knee
+} p;
+
+uint rgbOffset(uint x, uint y) {
+    return ((y < p.dims.z ? y : y - p.dims.z) * p.dims.x + x) * 3u;
+}
+
+vec3 loadRgb(uint x, uint y) {
+    uint i = rgbOffset(x, y);
+    if (y < p.dims.z) return vec3(rgbTop[i], rgbTop[i + 1u], rgbTop[i + 2u]);
+    return vec3(rgbBottom[i], rgbBottom[i + 1u], rgbBottom[i + 2u]);
+}
+
+float srgbOetf(float linear) {
+    return linear <= 0.0031308 ? 12.92 * linear : 1.055 * pow(linear, 1.0 / 2.4) - 0.055;
+}
+
+float hash01(uint bits) {
+    bits ^= bits >> 16;
+    bits *= 0x7feb352du;
+    bits ^= bits >> 15;
+    return float((bits >> 8) & 0x00ffffffu) * (1.0 / 16777216.0);
+}
+
+void main() {
+    uvec2 xy = gl_GlobalInvocationID.xy;
+    if (xy.x >= p.dims.x || xy.y >= p.dims.y) return;
+    vec3 v = loadRgb(xy.x, xy.y) * p.params.x;
+    if (isnan(v.r) || v.r <= 0.0) v.r = 0.0;
+    else if (isinf(v.r)) v.r = 1.0e6;
+    if (isnan(v.g) || v.g <= 0.0) v.g = 0.0;
+    else if (isinf(v.g)) v.g = 1.0e6;
+    if (isnan(v.b) || v.b <= 0.0) v.b = 0.0;
+    else if (isinf(v.b)) v.b = 1.0e6;
+    const float peak = max(v.r, max(v.g, v.b));
+    if (peak > p.params.y) {
+        const float d = 1.0 - p.params.y;
+        const float mapped = 1.0 - d * (d / (peak + d - p.params.y));
+        v *= mapped / peak;
+        const float white = 1.0 - 1.0 / (1.0 + 0.15 * (peak - mapped));
+        v += (mapped - v) * white;
+    }
+    v = clamp(v, vec3(0.0), vec3(1.0));
+    float encoded[3] = float[3](srgbOetf(v.r), srgbOetf(v.g), srgbOetf(v.b));
+    const uint pixelBase = xy.x * 0x1f123bb5u + xy.y * 0x05491333u;
+    uint code[3];
+    for (int c = 0; c < 3; c++) {
+        float value = clamp(encoded[c], 0.0, 1.0) * 255.0;
+        if (p.dims.w != 0u) {
+            value += hash01(pixelBase + uint(c) * 0x68bc21ebu) - 0.5;
+        }
+        value = clamp(value, 0.0, 255.0);
+        code[c] = uint(floor(value + 0.5));
+    }
+    pixels[xy.y * p.dims.x + xy.x] = code[0] | (code[1] << 8) | (code[2] << 16) | (255u << 24);
+}

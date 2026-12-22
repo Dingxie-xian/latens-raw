@@ -1,13 +1,20 @@
 #include <jni.h>
 
+#include "display_transform.h"
+#include "exposure_meter.h"
 #include "raw_develop.h"
 #include "raw_trace.h"
 #include "single_frame.h"
+#include "vulkan/raw_vulkan.h"
 
 #include <array>
 #include <memory>
 #include <stdexcept>
 #include <utility>
+
+#if defined(_OPENMP)
+#include <omp.h>
+#endif
 
 namespace flash::rawpipeline {
 namespace {
@@ -136,12 +143,12 @@ RawPlane readInput(JNIEnv& env, jobject frame, const InputFields& fields) {
     };
 }
 
-template <typename Work>
-jlong runNative(JNIEnv& env, Work&& work) {
+template <typename Result, typename Work>
+Result runNativeResult(JNIEnv& env, Work&& work) {
     try {
         return work();
     } catch (const PendingJavaException&) {
-        return 0;
+        return Result{};
     } catch (const std::bad_alloc&) {
         reportError(env, "java/lang/OutOfMemoryError", "Insufficient native memory for RAW development.");
     } catch (const std::invalid_argument& e) {
@@ -149,7 +156,12 @@ jlong runNative(JNIEnv& env, Work&& work) {
     } catch (const std::exception& e) {
         reportError(env, "java/lang/IllegalStateException", e.what());
     }
-    return 0;
+    return Result{};
+}
+
+template <typename Work>
+jlong runNative(JNIEnv& env, Work&& work) {
+    return runNativeResult<jlong>(env, std::forward<Work>(work));
 }
 
 } // namespace
@@ -158,8 +170,8 @@ jlong runNative(JNIEnv& env, Work&& work) {
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_dingxie_latens_NativePipeline_processSingle(
     JNIEnv* jni, jobject, jobject frame, jintArray bounds, jintArray cfa, jintArray shadingChannels,
-    jfloatArray whiteBalance, jfloatArray colorMatrix, jint backend, jboolean highlights,
-    jintArray summary, jdoubleArray stageMs
+    jfloatArray whiteBalance, jfloatArray colorMatrix, jfloat noiseA, jfloat noiseB, jint backend,
+    jboolean highlights, jintArray summary, jdoubleArray stageMs
 ) {
     using namespace flash::rawpipeline;
     auto& env = *jni;
@@ -179,9 +191,10 @@ Java_com_dingxie_latens_NativePipeline_processSingle(
         const auto gains = getFloats<3>(env, whiteBalance);
         const auto matrix = getFloats<9>(env, colorMatrix);
         SingleFrameTimings measured;
-        const auto iso = static_cast<float>(env.GetIntField(frame, fields.iso));
-        auto developed = processSingleFrame(input, raster, gains, matrix, iso,
-                                            static_cast<RawDevelopmentBackend>(backend), highlights == JNI_TRUE, measured);
+        auto developed = processSingleFrame(
+            input, raster, gains, matrix, {noiseA, noiseB},
+            static_cast<RawDevelopmentBackend>(backend), highlights == JNI_TRUE, measured
+        );
         auto pixels = std::make_unique<std::vector<float>>(std::move(developed.rgb));
         const std::array<jint, 2> report{developed.saturatedPhotosites, static_cast<jint>(developed.backend)};
         const auto& development = measured.development;
@@ -197,6 +210,74 @@ Java_com_dingxie_latens_NativePipeline_processSingle(
     });
 }
 
+extern "C" JNIEXPORT void JNICALL
+Java_com_dingxie_latens_NativePipeline_encodeDisplaySrgb8(
+    JNIEnv* jni, jobject, jlong handle, jint width, jint height, jfloat exposureGain,
+    jfloat highlightShoulder, jboolean dither, jbyteArray output
+) {
+    using namespace flash::rawpipeline;
+    auto& env = *jni;
+    runNative(env, [&] {
+        if (!handle) throw std::invalid_argument("Unknown linear image.");
+        if (!output) throw std::invalid_argument("Missing display output buffer.");
+        if (width <= 0 || height <= 0) throw std::invalid_argument("Display output dimensions must be positive.");
+        auto& rgb = *reinterpret_cast<std::vector<float>*>(handle);
+        const size_t pixelCount = size_t(width) * size_t(height);
+        if (rgb.size() != pixelCount * 3) throw std::invalid_argument("Linear image dimensions do not match the buffer.");
+        const size_t outputBytes = pixelCount * 3;
+        if (env.GetArrayLength(output) != jsize(outputBytes)) {
+            throw std::invalid_argument("Display output buffer has the wrong size.");
+        }
+        const DisplayTransformOptions options{exposureGain, highlightShoulder, dither == JNI_TRUE};
+        auto* encoded = static_cast<uint8_t*>(env.GetPrimitiveArrayCritical(output, nullptr));
+        if (!encoded) throw std::runtime_error("Could not access the display output buffer.");
+        if (encodeDisplaySrgb8Vulkan(rgb, width, height, options, encoded)) {
+            env.ReleasePrimitiveArrayCritical(output, encoded, 0);
+            checkJava(env);
+            return 0;
+        }
+        try {
+            encodeDisplaySrgb8(rgb.data(), width, height, options, encoded);
+        } catch (...) {
+            env.ReleasePrimitiveArrayCritical(output, encoded, JNI_ABORT);
+            throw;
+        }
+        env.ReleasePrimitiveArrayCritical(output, encoded, 0);
+        checkJava(env);
+        return 0;
+    });
+}
+
+extern "C" JNIEXPORT jfloatArray JNICALL
+Java_com_dingxie_latens_NativePipeline_meterExposure(
+    JNIEnv* jni, jobject, jlong handle, jint width, jint height,
+    jfloat middleGreyTarget, jfloat highlightHeadroomEv, jfloat highlightSoftHeadroomEv,
+    jfloat biasEv, jfloat maxLiftEv, jfloat maxDarkenEv
+) {
+    using namespace flash::rawpipeline;
+    auto& env = *jni;
+    return runNativeResult<jfloatArray>(env, [&]() -> jfloatArray {
+        if (!handle) throw std::invalid_argument("Unknown linear image.");
+        if (width <= 0 || height <= 0) throw std::invalid_argument("Exposure metering dimensions must be positive.");
+        auto& rgb = *reinterpret_cast<std::vector<float>*>(handle);
+        const size_t pixelCount = size_t(width) * size_t(height);
+        if (rgb.size() != pixelCount * 3) throw std::invalid_argument("Linear image dimensions do not match the buffer.");
+        const ExposureMeterOptions options{
+            middleGreyTarget, highlightHeadroomEv, highlightSoftHeadroomEv, biasEv, maxLiftEv, maxDarkenEv};
+        const auto result = meterExposure(rgb.data(), width, height, options);
+        const std::array<jfloat, 8> values{
+            result.exposureGain, result.correctionEv, result.meterEv, result.baselineEv,
+            result.logAverageLuminance, result.highlightP95, result.highlightP995,
+            static_cast<jfloat>(result.sampleCount),
+        };
+        jfloatArray output = env.NewFloatArray(jsize(values.size()));
+        if (!output) return nullptr;
+        env.SetFloatArrayRegion(output, 0, jsize(values.size()), values.data());
+        checkJava(env);
+        return output;
+    });
+}
+
 extern "C" JNIEXPORT jobject JNICALL
 Java_com_dingxie_latens_NativePipeline_viewPixels(JNIEnv* env, jobject, jlong handle) {
     auto& rgb = *reinterpret_cast<std::vector<float>*>(handle);
@@ -206,4 +287,15 @@ Java_com_dingxie_latens_NativePipeline_viewPixels(JNIEnv* env, jobject, jlong ha
 extern "C" JNIEXPORT void JNICALL
 Java_com_dingxie_latens_NativePipeline_releasePixels(JNIEnv*, jobject, jlong handle) {
     delete reinterpret_cast<std::vector<float>*>(handle);
+}
+
+// Long GPU waits and RCD/denoise/display phases with no OpenMP work separate the parallel
+// regions; idle libomp workers spinning on the barrier only burn CPU and battery. Setting
+// blocktime to 0 (the runtime equivalent of KMP_BLOCKTIME=0) lets them sleep immediately
+// without changing the wall time of the phases.
+extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM*, void*) {
+#if defined(_OPENMP)
+    kmp_set_blocktime(0);
+#endif
+    return JNI_VERSION_1_6;
 }

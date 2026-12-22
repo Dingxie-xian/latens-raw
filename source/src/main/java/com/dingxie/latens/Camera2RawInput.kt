@@ -38,6 +38,9 @@ data class RawSensorGeometry(
         return ((y and 1) shl 1) or (x and 1)
     }
 
+    /** Bayer colours (R=0, G=1, B=2) of the crop's top-left 2x2 sites in row-major order. */
+    internal fun cropCfa(): IntArray = IntArray(4) { bayerPattern.colorAt(sensorSite(it)) }
+
     internal fun nativeBounds() = intArrayOf(
         imageRegion.width, imageRegion.height,
         imageRegion.left - preCorrectionActiveArray.left,
@@ -60,6 +63,7 @@ internal class Camera2RawInput private constructor(
     @JvmField val shadingColumns: Int,
     @JvmField val shadingRows: Int,
     @JvmField val iso: Int,
+    @JvmField val noiseProfile: DoubleArray?,
     val geometry: RawSensorGeometry,
     @JvmField val exposureTimeNs: Long,
     val timestampNs: Long,
@@ -118,10 +122,20 @@ internal class Camera2RawInput private constructor(
                 "CaptureResult is missing SENSOR_SENSITIVITY."
             }
             require(time > 0 && iso > 0) { "Expected a positive capture exposure time and ISO." }
+            val noise = result.get(CaptureResult.SENSOR_NOISE_PROFILE)?.takeIf { profile ->
+                profile.size == 4 && profile.all { pair ->
+                    pair.first.isFinite() && pair.first >= 0.0 && pair.second.isFinite() && pair.second >= 0.0
+                }
+            }?.let { profile ->
+                DoubleArray(8) { i ->
+                    val pair = profile[geometry.sensorSite(i / 2)]
+                    if ((i and 1) == 0) pair.first else pair.second
+                }
+            }
             return Camera2RawInput(
                 image, plane, source.rowStride, source.pixelStride, black, white,
                 gains, shading?.columnCount ?: 0, shading?.rowCount ?: 0,
-                iso, geometry, time, timestamp,
+                iso, noise, geometry, time, timestamp,
                 dynamicBlack != null, dynamicWhite != null, shadingStatus,
             )
         }
@@ -197,4 +211,38 @@ internal class Camera2RawInput private constructor(
 
         private fun Rect.toRegion() = SensorRegion(left, top, right, bottom)
     }
+}
+
+/**
+ * Green-channel sensor noise model of this frame in the normalised RAW domain:
+ * variance = a * signal + b. Derived from Camera2 SENSOR_NOISE_PROFILE (row-major
+ * 2x2 CFA-site order) with the same normalisation as the RAW calibration.
+ */
+internal fun Camera2RawInput.greenNoiseModel(): Pair<Float, Float>? {
+    val profile = noiseProfile ?: return null
+    if (profile.size != 8) return null
+    val cfa = geometry.cropCfa()
+    var shot = 0.0
+    var read = 0.0
+    var black = 0.0
+    var greens = 0
+    for (site in 0 until 4) {
+        if (cfa[site] != 1) continue
+        shot += profile[site * 2]
+        read += profile[site * 2 + 1]
+        black += blackLevels[site].toDouble()
+        greens++
+    }
+    if (greens != 2) return null
+    shot *= 0.5
+    read *= 0.5
+    black *= 0.5
+    val range = whiteLevel - black
+    if (!shot.isFinite() || !read.isFinite() || shot < 0.0 || read < 0.0 || !(range > 0.0) || black < 0.0) {
+        return null
+    }
+    val a = (shot / range).toFloat()
+    val b = ((shot * black + read) / (range * range)).toFloat()
+    if (!a.isFinite() || !b.isFinite() || a <= 0f || b < 0f) return null
+    return a to b
 }

@@ -24,8 +24,10 @@ add_library(rawpipeline SHARED
     fil_highlights.cpp
     single_frame.cpp
     chroma_denoise.cpp
+    display_transform.cpp
+    exposure_meter.cpp
 )
-target_link_libraries(rawpipeline PRIVATE rawpipeline_rcd rawpipeline_parallel android vulkan)
+target_link_libraries(rawpipeline PRIVATE rawpipeline_rcd rawpipeline_parallel android vulkan log)
 target_compile_options(rawpipeline PRIVATE -O3 -Wall -Wextra)
 target_link_options(rawpipeline PRIVATE -Wl,--exclude-libs,ALL)
 set_target_properties(rawpipeline PROPERTIES OUTPUT_NAME latens CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN YES)
