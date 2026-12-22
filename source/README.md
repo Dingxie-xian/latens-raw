@@ -106,7 +106,7 @@ capture.capture(session, previewResult, workerExecutor) { result ->
 
 Vulkan 路径要求 Vulkan 1.1 计算。显式选择 Vulkan 路径时，设备能力不足或执行失败会返回错误。选择 `AUTO` 时，同一双帧任务按同一后端和算法运行，返回的 `LinearRgbImage.developmentBackend` 是实际使用的后端。安装或运行 CPU 路径无需 Vulkan 计算设备。
 
-Vulkan 按设备报告的最大绑定范围和单次分配上限划分 RGB32F 行带。前处理和去马赛克之间的马赛克留在 GPU，上下文与着色器可跨拍摄复用。最终每帧统一同步并将 RGB 交给 CPU HDR。Rawr Vulkan AMaZE 在画面最外侧 8 像素使用它自己的 Bayer 边缘插值。Vulkan RCD 每条行带只提交一个计算着色器调度，邻域插值的中间量保存在工作组共享内存。CPU RCD 按图块直接写入交错 RGB，CPU 和 Vulkan 的 RCD 都保留镜头增益产生的大于 1 的线性信号。
+原生库加载时把 libomp 的 blocktime 设为 0（等价 `KMP_BLOCKTIME=0`），OpenMP 工作线程在并行区之间立即休眠：CPU 自旋为空转等待，不再占用核心和电量，各阶段实际耗时不变。Vulkan 按设备报告的最大绑定范围和单次分配上限划分 RGB32F 行带。前处理和去马赛克之间的马赛克留在 GPU，上下文与着色器可跨拍摄复用。最终每帧统一同步并将 RGB 交给 CPU HDR。Rawr Vulkan AMaZE 在画面最外侧 8 像素使用它自己的 Bayer 边缘插值。Vulkan RCD 每条行带只提交一个计算着色器调度，邻域插值的中间量保存在工作组共享内存。CPU RCD 按图块直接写入交错 RGB，CPU 和 Vulkan 的 RCD 都保留镜头增益产生的大于 1 的线性信号。
 
 旧 CalibRaw 基线在小米 13 上回放 4096 × 3072 的 0 EV / −0.7 EV 静态和轻动双帧。CPU RCD 用时 1.31 秒，Vulkan RAW 前处理加 CPU RCD 用时 1.24 秒，Vulkan RCD 用时 1.50–1.52 秒。第二阶段的同输入对照、耗时和内存见 [BurstMerge 移植验收报告](docs/BurstMerge-Android-第二阶段验收.md)。
 

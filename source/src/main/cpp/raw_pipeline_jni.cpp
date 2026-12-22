@@ -18,6 +18,10 @@
 #include <stdexcept>
 #include <utility>
 
+#if defined(_OPENMP)
+#include <omp.h>
+#endif
+
 namespace flash::rawpipeline {
 namespace {
 
@@ -510,4 +514,16 @@ Java_app_flash_rawpipeline_NativePipeline_viewPixels(JNIEnv* env, jobject, jlong
 extern "C" JNIEXPORT void JNICALL
 Java_app_flash_rawpipeline_NativePipeline_releasePixels(JNIEnv*, jobject, jlong handle) {
     delete reinterpret_cast<std::vector<float>*>(handle);
+}
+
+
+// Long GPU waits and RCD/denoise/display phases with no OpenMP work separate the parallel
+// regions; idle libomp workers spinning on the barrier only burn CPU and battery. Setting
+// blocktime to 0 (the runtime equivalent of KMP_BLOCKTIME=0) lets them sleep immediately
+// without changing the wall time of the phases.
+extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM*, void*) {
+#if defined(_OPENMP)
+    kmp_set_blocktime(0);
+#endif
+    return JNI_VERSION_1_6;
 }

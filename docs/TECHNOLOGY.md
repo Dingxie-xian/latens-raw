@@ -15,7 +15,7 @@ The single-frame API uses Camera2 RAW_SENSOR, per-capture metadata and Bayer geo
 
 Query `LinearRgbImage.developmentBackend` for the route actually selected. Explicit GPU modes can fail on unsupported devices; `AUTO` provides the documented fallback. Device capabilities and memory limits are queried by the implementation. GPU synchronization and readback remain part of a complete processing-time measurement.
 
-The implementation combines compatible per-pixel operations, uses ARM64 FP32 NEON for selected loops and bounded OpenMP CPU workers, and reuses buffers in supported paths. `rawPipelineOpenMp=OFF` provides a serial build. `rawPipelineMaxWorkers=1..6` controls the build-time maximum; the default is four. These choices do not make every stage GPU-accelerated, nor do they establish that one route will be fastest on every phone.
+The implementation combines compatible per-pixel operations, uses ARM64 FP32 NEON for selected loops and bounded OpenMP CPU workers (idle workers sleep immediately between parallel regions via `kmp_set_blocktime(0)`, which cuts process CPU time without adding wall time), and reuses buffers in supported paths. `rawPipelineOpenMp=OFF` provides a serial build. `rawPipelineMaxWorkers=1..6` controls the build-time maximum; the default is four. These choices do not make every stage GPU-accelerated, nor do they establish that one route will be fastest on every phone.
 
 ## Display encoding
 
