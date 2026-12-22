@@ -234,17 +234,26 @@ class ProbeActivity : Activity(), TextureView.SurfaceTextureListener {
     }
 
     private fun measureDisplayEncoding(image: LinearRgbImage, run: Int) {
-        val encodeStart = SystemClock.elapsedRealtimeNanos()
-        val plain = image.encodeSrgb8(DisplayTransformOptions(dither = false))
-        val plainDone = SystemClock.elapsedRealtimeNanos()
+        val plainSamples = LongArray(3)
+        var plain = ByteArray(0)
+        for (i in plainSamples.indices) {
+            val start = SystemClock.elapsedRealtimeNanos()
+            plain = image.encodeSrgb8(DisplayTransformOptions(dither = false))
+            plainSamples[i] = SystemClock.elapsedRealtimeNanos() - start
+        }
         check(plain.size == image.width * image.height * 3)
-        val dithered = image.encodeSrgb8(DisplayTransformOptions())
-        val ditheredDone = SystemClock.elapsedRealtimeNanos()
+        val ditherSamples = LongArray(3)
+        var dithered = ByteArray(0)
+        for (i in ditherSamples.indices) {
+            val start = SystemClock.elapsedRealtimeNanos()
+            dithered = image.encodeSrgb8(DisplayTransformOptions())
+            ditherSamples[i] = SystemClock.elapsedRealtimeNanos() - start
+        }
         check(dithered.size == plain.size)
         val sum = dithered.sumOf { (it.toInt() and 255).toLong() }
         check(sum > 0L && sum < dithered.size.toLong() * 255L)
-        val encodeMs = (plainDone - encodeStart) / 1e6
-        val ditherMs = (ditheredDone - plainDone) / 1e6
+        val encodeMs = plainSamples.sorted()[1] / 1e6
+        val ditherMs = ditherSamples.sorted()[1] / 1e6
         if (run == 0) {
             val row = java.nio.FloatBuffer.allocate(image.width * 3)
             image.copyRowsTo(row, image.height / 2, 1)

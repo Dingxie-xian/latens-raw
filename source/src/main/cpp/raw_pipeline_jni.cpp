@@ -451,9 +451,15 @@ Java_app_flash_rawpipeline_NativePipeline_encodeDisplaySrgb8(
             throw std::invalid_argument("Display output buffer has the wrong size.");
         }
         const DisplayTransformOptions options{exposureGain, highlightShoulder, dither == JNI_TRUE};
-        std::vector<uint8_t> encoded(outputBytes);
-        encodeDisplaySrgb8(rgb.data(), width, height, options, encoded.data());
-        env.SetByteArrayRegion(output, 0, jsize(outputBytes), reinterpret_cast<const jbyte*>(encoded.data()));
+        auto* encoded = static_cast<uint8_t*>(env.GetPrimitiveArrayCritical(output, nullptr));
+        if (!encoded) throw std::runtime_error("Could not access the display output buffer.");
+        try {
+            encodeDisplaySrgb8(rgb.data(), width, height, options, encoded);
+        } catch (...) {
+            env.ReleasePrimitiveArrayCritical(output, encoded, JNI_ABORT);
+            throw;
+        }
+        env.ReleasePrimitiveArrayCritical(output, encoded, 0);
         checkJava(env);
         return 0;
     });
