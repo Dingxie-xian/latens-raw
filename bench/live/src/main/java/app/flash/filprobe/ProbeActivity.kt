@@ -167,7 +167,7 @@ class ProbeActivity : Activity(), TextureView.SurfaceTextureListener {
                     val line = java.nio.FloatBuffer.allocate(image.width * 3)
                     image.copyRowsTo(line, image.height / 2, 1)
                     check(line.array().all(Float::isFinite) && line.array().any { it != 0f })
-                    if (shot == 0) verifyDisplayEncoding(image, done)
+                    measureDisplayEncoding(image, shot)
                     fun ms(ns: Long) = ns / 1e6
                     Log.i(TAG, String.format(Locale.US,
                         "FIL run=%d requested=%s backend=%s size=%dx%d capture_ms=%.4f worker_ms=%.4f process_ms=%.4f " +
@@ -187,36 +187,44 @@ class ProbeActivity : Activity(), TextureView.SurfaceTextureListener {
         }
     }
 
-    private fun verifyDisplayEncoding(image: LinearRgbImage, processDoneNs: Long) {
+    private fun measureDisplayEncoding(image: LinearRgbImage, run: Int) {
+        val encodeStart = SystemClock.elapsedRealtimeNanos()
         val plain = image.encodeSrgb8(DisplayTransformOptions(dither = false))
         val plainDone = SystemClock.elapsedRealtimeNanos()
         check(plain.size == image.width * image.height * 3)
-        val row = java.nio.FloatBuffer.allocate(image.width * 3)
-        image.copyRowsTo(row, image.height / 2, 1)
-        val pixels = row.array()
-        val rowOffset = (image.height / 2) * image.width * 3
-        var mismatches = 0
-        var maxDifference = 0
-        for (x in 0 until image.width) {
-            val base = x * 3
-            val expected = displayReference(pixels[base], pixels[base + 1], pixels[base + 2])
-            for (channel in 0..2) {
-                val actual = plain[rowOffset + base + channel].toInt() and 255
-                val difference = kotlin.math.abs(actual - expected[channel])
-                if (difference > 0) mismatches++
-                maxDifference = maxOf(maxDifference, difference)
-            }
-        }
-        check(maxDifference <= 1) { "Display encoding differs from the reference by $maxDifference" }
         val dithered = image.encodeSrgb8(DisplayTransformOptions())
         val ditheredDone = SystemClock.elapsedRealtimeNanos()
         check(dithered.size == plain.size)
         val sum = dithered.sumOf { (it.toInt() and 255).toLong() }
         check(sum > 0L && sum < dithered.size.toLong() * 255L)
-        Log.i(TAG, String.format(Locale.US,
-            "DISPLAY size=%dx%d encode_ms=%.4f dither_ms=%.4f row_diff_bytes=%d row_max_diff=%d sum=%d",
-            image.width, image.height, (plainDone - processDoneNs) / 1e6, (ditheredDone - plainDone) / 1e6,
-            mismatches, maxDifference, sum))
+        val encodeMs = (plainDone - encodeStart) / 1e6
+        val ditherMs = (ditheredDone - plainDone) / 1e6
+        if (run == 0) {
+            val row = java.nio.FloatBuffer.allocate(image.width * 3)
+            image.copyRowsTo(row, image.height / 2, 1)
+            val pixels = row.array()
+            val rowOffset = (image.height / 2) * image.width * 3
+            var mismatches = 0
+            var maxDifference = 0
+            for (x in 0 until image.width) {
+                val base = x * 3
+                val expected = displayReference(pixels[base], pixels[base + 1], pixels[base + 2])
+                for (channel in 0..2) {
+                    val actual = plain[rowOffset + base + channel].toInt() and 255
+                    val difference = kotlin.math.abs(actual - expected[channel])
+                    if (difference > 0) mismatches++
+                    maxDifference = maxOf(maxDifference, difference)
+                }
+            }
+            check(maxDifference <= 1) { "Display encoding differs from the reference by $maxDifference" }
+            Log.i(TAG, String.format(Locale.US,
+                "DISPLAY run=%d size=%dx%d encode_ms=%.4f dither_ms=%.4f row_diff_bytes=%d row_max_diff=%d sum=%d",
+                run, image.width, image.height, encodeMs, ditherMs, mismatches, maxDifference, sum))
+        } else {
+            Log.i(TAG, String.format(Locale.US,
+                "DISPLAY run=%d size=%dx%d encode_ms=%.4f dither_ms=%.4f sum=%d",
+                run, image.width, image.height, encodeMs, ditherMs, sum))
+        }
     }
 
     // RawLens Basic / Photographic neutral reference for the no-dither comparison row.
