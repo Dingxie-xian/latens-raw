@@ -12,6 +12,8 @@ import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.CaptureResult
 import android.hardware.camera2.TotalCaptureResult
+import android.media.MediaCodecInfo
+import android.media.MediaCodecList
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
@@ -21,6 +23,7 @@ import android.util.Size
 import android.view.Surface
 import android.view.TextureView
 import app.flash.rawpipeline.DisplayTransformOptions
+import app.flash.rawpipeline.ExposureMeterOptions
 import app.flash.rawpipeline.LinearRgbImage
 import app.flash.rawpipeline.RawSingleCapture
 import app.flash.rawpipeline.RawDevelopmentBackend
@@ -53,7 +56,25 @@ class ProbeActivity : Activity(), TextureView.SurfaceTextureListener {
             developmentBackend = RawDevelopmentBackend.valueOf(intent.getStringExtra("backend") ?: "AUTO"),
         )
         setContentView(android.widget.TextView(this).apply { text = "Flash RAW timing probe" })
+        logCodecCapabilities()
         awaitCameraPermission(45)
+    }
+
+    private fun logCodecCapabilities() {
+        for (info in MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos) {
+            if (!info.isEncoder) continue
+            for (type in info.supportedTypes) {
+                if (type != "video/hevc" && !type.contains("heic")) continue
+                val capabilities = info.getCapabilitiesForType(type)
+                val profiles = capabilities.profileLevels.map { it.profile }.distinct().sorted()
+                val main10 = capabilities.profileLevels.any {
+                    it.profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10 ||
+                        it.profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10
+                }
+                val formats = capabilities.colorFormats.map { Integer.toHexString(it) }.distinct()
+                Log.i(TAG, "CODEC $type name=${info.name} main10=$main10 profiles=$profiles formats=$formats")
+            }
+        }
     }
 
     private fun awaitCameraPermission(remaining: Int) {
@@ -167,6 +188,7 @@ class ProbeActivity : Activity(), TextureView.SurfaceTextureListener {
                     val line = java.nio.FloatBuffer.allocate(image.width * 3)
                     image.copyRowsTo(line, image.height / 2, 1)
                     check(line.array().all(Float::isFinite) && line.array().any { it != 0f })
+                    measureExposureMeter(image, shot)
                     measureDisplayEncoding(image, shot)
                     fun ms(ns: Long) = ns / 1e6
                     Log.i(TAG, String.format(Locale.US,
@@ -185,6 +207,30 @@ class ProbeActivity : Activity(), TextureView.SurfaceTextureListener {
                 end(IllegalStateException("Failed processing a live Camera2 image", failure))
             }
         }
+    }
+
+    private fun measureExposureMeter(image: LinearRgbImage, run: Int) {
+        val meterStart = SystemClock.elapsedRealtimeNanos()
+        val meter = image.meterExposure()
+        val meterDone = SystemClock.elapsedRealtimeNanos()
+        check(meter.exposureGain.isFinite() && meter.exposureGain > 0f)
+        check(meter.sampleCount in 64..65536)
+        check(kotlin.math.abs(meter.correctionEv - kotlin.math.log2(meter.exposureGain)) < 1e-4f)
+        val biased = image.meterExposure(ExposureMeterOptions(biasEv = 1f))
+        check(kotlin.math.abs(biased.correctionEv - (meter.correctionEv + 1f)) < 1e-4f)
+        check(kotlin.math.abs(biased.exposureGain - meter.exposureGain * 2f) < 1e-3f * meter.exposureGain)
+        val encodeStart = SystemClock.elapsedRealtimeNanos()
+        val encoded = image.encodeSrgb8(DisplayTransformOptions(exposureGain = meter.exposureGain))
+        val encodeDone = SystemClock.elapsedRealtimeNanos()
+        check(encoded.size == image.width * image.height * 3)
+        Log.i(TAG, String.format(Locale.US,
+            "METER run=%d gain=%.6f correction_ev=%.4f meter_ev=%.4f baseline_ev=%.4f log_avg=%.6f " +
+                "p95=%.4f p995=%.4f samples=%d bias_correction_ev=%.4f bias_gain=%.6f " +
+                "meter_ms=%.4f encode_meter_ms=%.4f",
+            run, meter.exposureGain, meter.correctionEv, meter.meterEv, meter.baselineEv,
+            meter.logAverageLuminance, meter.highlightP95, meter.highlightP995, meter.sampleCount,
+            biased.correctionEv, biased.exposureGain,
+            (meterDone - meterStart) / 1e6, (encodeDone - encodeStart) / 1e6))
     }
 
     private fun measureDisplayEncoding(image: LinearRgbImage, run: Int) {
