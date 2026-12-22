@@ -1,42 +1,66 @@
 # Latens — Android RAW Image Processing Pipeline
 
-**A minimal RAW → scene-linear RGB pipeline for Android.**
+**A minimal single-frame RAW pipeline for Android: from Camera2 RAW to scene-linear RGB, with a built-in display path to 8-bit sRGB.**
 
-Latens is a minimal RAW development library that preserves the latent image. It is a lightweight Camera2 `RAW_SENSOR` to scene-linear RGB processing pipeline for Android computational photography. Formerly named RAW Pipeline, this Android RAW image processing library converts one Bayer RAW frame and matching camera metadata into interleaved Float32 RGB. It keeps the sensor orientation and preserves negative values and highlight headroom. Its design follows **minimal necessary processing**: a short development path that prepares a high-precision image for later algorithms, rather than a complete camera, editor, or JPEG rendering application.
-
-For HDR and other computational photography workflows, Latens provides a single-frame linear RGB base with optional highlight reconstruction, RCD demosaicing, lens shading correction, and chroma denoising.
+Latens is an Android RAW development library that turns one Camera2 Bayer `RAW_SENSOR` frame and its per-frame metadata into interleaved Float32 RGB in scene-linear light. It keeps the sensor orientation and preserves negative values and highlight headroom above 1.0, so downstream algorithms can make their own rendering decisions. When a ready-to-view image is needed, the same linear result can be metered and encoded straight to 8-bit sRGB on the GPU or CPU, following RawLens' Basic ("Photographic neutral") transform. Formerly named RAW Pipeline, it follows one rule: **minimal necessary processing** — the shortest path from RAW to a high-precision linear base, plus an equally minimal optional display step; capture UI, rotation/EXIF, JPEG/HEIF encoding and file saving remain the host's responsibility.
 
 [中文说明](README.zh-CN.md) · [Technology and implementation](docs/TECHNOLOGY.md) · [Performance and measurement limits](docs/PERFORMANCE.md) · [Snapshot validation](docs/VALIDATION.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 ## Single-frame pipeline
 
 ```text
+Scene-linear core:
 Camera2 RAW_SENSOR + matching per-frame metadata
   → RAW16 unpack, CFA / geometry, black and white levels, saturation
-  → FILCamera-derived single-frame highlight reconstruction
+  → FILCamera-derived highlight reconstruction
   → RCD demosaic
   → chroma denoise
-  → optional lens shading correction (in camera RGB after denoising)
+  → optional lens shading correction (in camera RGB, after denoising)
   → white balance + color transform
   → scene-linear RGB Float32, in sensor orientation
+
+Optional display path (same image, sensor orientation):
+  → meterExposure: scene-referred exposure gain
+  → encodeSrgb8: RawLens Basic / Photographic neutral → 8-bit sRGB
 ```
 
-The default color transform targets linear sRGB when suitable Camera2 metadata is available; applications can provide an explicit transform. Both highlight reconstruction and lens shading correction can be disabled. Fully clipped information cannot be recovered from a single RAW frame.
+**Color transform.** By default the transform is resolved DNG-style from the camera's static color tags and this frame's as-shot neutral, targeting linear sRGB. When the camera does not publish usable calibration it falls back to the Camera2 white balance and color matrix; `ColorTransformSource.CAMERA2_HAL` forces that path, and an explicit `CameraColorTransform` can be passed instead.
 
-The project brings these stages together in a single Android library, with Camera2 metadata handling, device-aware CPU/GPU execution and memory optimizations. Component attribution and licensing are documented in [third-party notices](THIRD_PARTY_NOTICES.md).
+**Highlight reconstruction.** The FILCamera-derived opposed-channel result is blended with a linear soft weight from `0.95 × clip` to the 0.987 clip point: at and above clip it matches the original opposed result, and near-clipped pixels ramp continuously instead of switching at a hard threshold. Highlight reconstruction and lens shading correction can each be disabled. Information lost above full clip cannot be recovered from a single frame.
 
-The default color transform resolves DNG-style camera calibration from the camera's static colour tags and this frame's as-shot neutral, falling back to the Camera2 white balance and colour matrix when that is unavailable (`SingleRawOptions(colorTransformSource = ColorTransformSource.CAMERA2_HAL)` forces the Camera2 path). Highlight reconstruction uses a linear soft weight between `0.95 × clip` and the 0.987 clip point: at and above clip it matches the original opposed result, and near-clipped pixels blend continuously instead of switching at a hard threshold. Chroma denoising is driven by a green-channel noise model derived from `SENSOR_NOISE_PROFILE` (skipped when the camera does not report one). On Vulkan routes the rawr chroma denoiser runs on the GPU, and RGB-domain lens shading and the linear colour matrix are applied in its final shader pass.
+**Chroma denoise.** A green-channel noise model derived from `SENSOR_NOISE_PROFILE` drives the rawr denoiser; cameras that do not report a noise profile skip denoising. On Vulkan routes the denoiser runs on the GPU, and RGB-domain lens shading plus the linear color matrix are applied in its final shader pass.
 
-The optional display path, `LinearRgbImage.encodeSrgb8(DisplayTransformOptions)`, encodes the linear result to interleaved 8-bit sRGB in sensor orientation following RawLens' Basic / Photographic neutral transform: optional linear exposure gain, a peak-ratio highlight shoulder with path-to-white desaturation, the sRGB OETF and hash dither. It uses a Vulkan compute shader when a Vulkan context already exists and the CPU implementation otherwise. `LinearRgbImage.meterExposure(ExposureMeterOptions)` suggests the exposure gain from the linear image: geometric-mean luminance is placed on middle grey and brightening is capped by broad (p95) and small (p99.5) highlight headroom budgets above middle grey; the guards only limit brightening and never darken an already-bright highlight. Rotation, EXIF, JPEG/HEIF encoding and file saving remain the host's responsibility.
+## Display encoding and exposure
 
-## Performance-oriented execution
+Both are optional steps on the linear result; the scene-linear image keeps its highlight headroom until a display transform is requested.
 
-- ARM64 CPU path, including FP32 NEON for selected operations and bounded OpenMP parallelism.
-- `AUTO` prefers a Vulkan RAW / highlight / lens-shading front end with CPU RCD and later CPU stages; it falls back to CPU when the automatic GPU path cannot be used. `CPU`, `VULKAN_RAW` and `VULKAN` can also be requested explicitly.
-- Fused RAW calibration and combined color operations, reusable buffers, and direct native-memory access reduce unnecessary work and copies.
-- On three phones, v0.2.0 foreground tests with the same 3840×2880 synthetic RAW measured an `AUTO` warm median of **174–241 ms** in the normal scene. That is processing time, not shutter-to-photo time. Hardware, temperature, image content and route matter; see the [measurement details and test conditions](docs/PERFORMANCE.md).
+`LinearRgbImage.encodeSrgb8(DisplayTransformOptions)` encodes the image to interleaved 8-bit sRGB in sensor orientation, following RawLens' Basic ("Photographic neutral") mapper (`agx_srgb8.glsl basic_encoded`): a linear exposure gain (default `1`), a peak-proportional highlight shoulder whose knee is `0.76 - 0.16 × highlightShoulder` (default `1` → `0.60`), path-to-white desaturation above the knee, the sRGB OETF, an optional ±0.5 LSB hash dither and 8-bit quantization. When the shared Vulkan context is already active (for example after a `VULKAN_RAW` or `AUTO` development) it runs as the `display_encode.comp` compute shader; the CPU implementation with a 4096-entry OETF table is the fallback. Negative values and non-finite samples are handled before the transform. It does not rotate, choose exposure, encode JPEG/HEIF or write EXIF/files — that remains the host's job.
 
-Supported build target: Android 10 / API 29 or later, `arm64-v8a`, and a Camera2 device exposing a compatible Bayer `RAW_SENSOR` stream. Vulkan is optional for the CPU path. Real-camera capture and output have been tested on Xiaomi 13; synthetic processing and preview have also been exercised on additional phones. Other devices and sensors need validation.
+`LinearRgbImage.meterExposure(ExposureMeterOptions)` suggests that exposure gain from the linear image. It samples up to 65,536 pixels, places the geometric mean of their Rec.709 luminance on middle grey (default `0.18`), then caps brightening so the p95 and p99.5 peak-channel levels stay within `highlightSoftHeadroomEv` (`5.5`) and `highlightHeadroomEv` (`7.5`) stops above middle grey. The guards only limit brightening and never darken an already-bright highlight; automatic EV is clamped to `±maxLiftEv` / `±maxDarkenEv` (default `4` stops each) and `biasEv` is added afterwards. The result reports `exposureGain`, `correctionEv`, `meterEv`, `baselineEv`, `logAverageLuminance`, `highlightP95`, `highlightP995` and `sampleCount`. Pass `exposureGain` straight to `encodeSrgb8`. This is a single global gain — no local tone mapping or enhancement.
+
+```kotlin
+val meter = image.meterExposure()
+val srgb8 = image.encodeSrgb8(DisplayTransformOptions(exposureGain = meter.exposureGain))
+// srgb8: width * height * 3 bytes of 8-bit sRGB RGB, sensor orientation
+```
+
+## Execution routes
+
+| Option | RAW / reconstruction / lens shading | Demosaic and remaining stages |
+|---|---|---|
+| `CPU` | CPU | CPU RCD, CPU chroma denoise and color |
+| `VULKAN_RAW` | Vulkan | CPU RCD, Vulkan chroma denoise with lens shading and color matrix in the final pass (CPU fallback) |
+| `VULKAN` | Vulkan | Vulkan RCD, Vulkan chroma denoise with lens shading and color matrix in the final pass (CPU fallback) |
+| `AUTO` | Prefer `VULKAN_RAW`; fall back to CPU when needed | CPU RCD, Vulkan chroma denoise and finishing when available, else CPU |
+
+`AUTO` is the default. `LinearRgbImage.developmentBackend` reports the route actually selected. Explicit GPU modes can fail on unsupported devices; `AUTO` provides the fallback.
+
+## Performance and support
+
+- ARM64 CPU path with FP32 NEON on selected operations and bounded OpenMP workers. Idle workers sleep immediately between parallel regions (`kmp_set_blocktime(0)`); `-PrawPipelineOpenMp=OFF` builds a serial version.
+- Fused RAW calibration, combined color operations, reusable buffers and direct native-memory access reduce unnecessary work and copies.
+- On three phones, v0.2.0 foreground tests with the same 3840×2880 synthetic RAW measured an `AUTO` warm median of **174–241 ms** in the normal scene. That is processing time including GPU synchronization and readback, not shutter-to-photo time; hardware, temperature, image content and route matter. See the [measurement details and test conditions](docs/PERFORMANCE.md).
+- Target: Android 10 / API 29 or later, `arm64-v8a`, and a Camera2 device exposing a compatible Bayer `RAW_SENSOR` stream. Vulkan is optional for the CPU path. Real-camera capture and output have been tested on Xiaomi 13; other devices and sensors need validation.
 
 ## Use the AAR
 
@@ -51,13 +75,14 @@ dependencies {
 Create `RawSingleCapture` for the camera's `CameraCharacteristics` and RAW size, include its `surface` in the Camera2 session, and supply a settled preview capture result. Perform processing on a worker executor:
 
 ```kotlin
+import com.dingxie.latens.DisplayTransformOptions
 import com.dingxie.latens.RawPipeline
 import com.dingxie.latens.RawSingleCapture
 import com.dingxie.latens.SingleRawOptions
 import java.nio.FloatBuffer
 
 val rawCapture = RawSingleCapture(characteristics, rawSize)
-// Include rawCapture.surface when creating session, then use a settled previewResult.
+// Include rawCapture.surface when creating the session, then use a settled previewResult.
 rawCapture.capture(session, previewResult, workerExecutor) { result ->
     result.mapCatching { captured ->
         RawPipeline.process(captured, SingleRawOptions()).use { image ->
@@ -65,12 +90,16 @@ rawCapture.capture(session, previewResult, workerExecutor) { result ->
             image.copyRowsTo(firstRow, firstRow = 0, rowCount = 1)
             firstRow.flip()
             consumeLinearRgb(firstRow, image.width, image.workingColorSpace)
+
+            val meter = image.meterExposure()
+            val srgb8 = image.encodeSrgb8(DisplayTransformOptions(exposureGain = meter.exposureGain))
+            consumeSrgb8(srgb8, image.width, image.height)
         }
     }.onFailure { error -> reportCaptureError(error) }
 }
 ```
 
-`characteristics`, `rawSize`, `session`, `previewResult`, `workerExecutor`, `consumeLinearRgb` and `reportCaptureError` belong to the host app. Process or copy the captured RAW before the capture callback returns; the camera `Image` is then released automatically. Close each `LinearRgbImage` after use. `copyRowsTo` copies the requested rows; the host must manage its own output buffer.
+`characteristics`, `rawSize`, `session`, `previewResult`, `workerExecutor`, `consumeLinearRgb`, `consumeSrgb8` and `reportCaptureError` belong to the host app. Process or copy the captured RAW before the capture callback returns; the camera `Image` is then released automatically. Close each `LinearRgbImage` after use. `copyRowsTo` copies the requested rows; the host manages its own output buffer. Rotation, EXIF, JPEG/HEIF encoding and file saving remain the host's responsibility.
 
 When upgrading from v0.2.1, replace imports from `app.flash.rawpipeline` with `com.dingxie.latens` and use the new AAR. The previous package remains available in the [v0.2.1 release](https://github.com/Dingxie-xian/latens-raw/releases/tag/v0.2.1).
 
