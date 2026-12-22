@@ -1,6 +1,7 @@
 #include <jni.h>
 
 #include "chroma_denoise.h"
+#include "display_transform.h"
 #include "burstmerge/memory_merge.h"
 #include "hdr/hdr_merge.h"
 #include "linear_color.h"
@@ -422,6 +423,33 @@ Java_app_flash_rawpipeline_NativePipeline_developBayer(
         env.SetDoubleArrayRegion(stageMs, 0, timings.size(), timings.data());
         checkJava(env);
         return reinterpret_cast<jlong>(rgb.release());
+    });
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_app_flash_rawpipeline_NativePipeline_encodeDisplaySrgb8(
+    JNIEnv* jni, jobject, jlong handle, jint width, jint height, jfloat exposureGain,
+    jfloat highlightShoulder, jboolean dither, jbyteArray output
+) {
+    using namespace flash::rawpipeline;
+    auto& env = *jni;
+    runNative(env, [&] {
+        if (!handle) throw std::invalid_argument("Unknown linear image.");
+        if (!output) throw std::invalid_argument("Missing display output buffer.");
+        if (width <= 0 || height <= 0) throw std::invalid_argument("Display output dimensions must be positive.");
+        auto& rgb = *reinterpret_cast<std::vector<float>*>(handle);
+        const size_t pixelCount = size_t(width) * size_t(height);
+        if (rgb.size() != pixelCount * 3) throw std::invalid_argument("Linear image dimensions do not match the buffer.");
+        const size_t outputBytes = pixelCount * 3;
+        if (env.GetArrayLength(output) != jsize(outputBytes)) {
+            throw std::invalid_argument("Display output buffer has the wrong size.");
+        }
+        const DisplayTransformOptions options{exposureGain, highlightShoulder, dither == JNI_TRUE};
+        std::vector<uint8_t> encoded(outputBytes);
+        encodeDisplaySrgb8(rgb.data(), width, height, options, encoded.data());
+        env.SetByteArrayRegion(output, 0, jsize(outputBytes), reinterpret_cast<const jbyte*>(encoded.data()));
+        checkJava(env);
+        return 0;
     });
 }
 

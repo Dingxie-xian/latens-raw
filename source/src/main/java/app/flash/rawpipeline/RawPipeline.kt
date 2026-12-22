@@ -169,6 +169,33 @@ data class RawFrameReport(
     val hdrUse: HdrFrameUse,
 )
 
+/**
+ * Display encoding from scene-linear sRGB to 8-bit sRGB, following RawLens' Basic
+ * ("Photographic neutral") mapper: Khronos PBR Neutral highlight compression
+ * without the PBR shadow offset.
+ */
+data class DisplayTransformOptions(
+    /** Linear exposure gain applied before the highlight shoulder. */
+    val exposureGain: Float = 1f,
+    /**
+     * RawLens highlight shoulder strength 0..1. The compression knee is
+     * 0.76 - 0.16 * highlightShoulder: 1 is RawLens' default (knee 0.60),
+     * 0 gives the Khronos PBR Neutral knee 0.76.
+     */
+    val highlightShoulder: Float = 1f,
+    /** Add the RawLens +/-0.5 LSB hash dither before 8-bit quantization. */
+    val dither: Boolean = true,
+) {
+    init {
+        require(exposureGain.isFinite() && exposureGain >= 0f) {
+            "Expected a finite non-negative exposure gain."
+        }
+        require(highlightShoulder.isFinite() && highlightShoulder in 0f..1f) {
+            "Expected highlight shoulder in 0..1."
+        }
+    }
+}
+
 /** Owns float RGB in sensor orientation, in a scene-linear working space. Call close after use. */
 class LinearRgbImage internal constructor(
     val geometry: RawSensorGeometry,
@@ -213,6 +240,21 @@ class LinearRgbImage internal constructor(
         pixels.position(firstSample)
         pixels.limit(firstSample + sampleCount)
         destination.put(pixels)
+    }
+
+    /**
+     * Encode the linear image to interleaved 8-bit sRGB RGB rows (three bytes per
+     * pixel, sensor orientation). The scene-linear highlight headroom stays
+     * available until this display transform.
+     */
+    @Synchronized
+    fun encodeSrgb8(options: DisplayTransformOptions = DisplayTransformOptions()): ByteArray {
+        check(handle != 0L) { "The linear image is closed." }
+        val output = ByteArray(width * height * 3)
+        NativePipeline.encodeDisplaySrgb8(
+            handle, width, height, options.exposureGain, options.highlightShoulder, options.dither, output,
+        )
+        return output
     }
 
     @Synchronized
@@ -570,6 +612,10 @@ internal object NativePipeline {
         processingResult: IntArray,
     ): Long
 
+    external fun encodeDisplaySrgb8(
+        handle: Long, width: Int, height: Int, exposureGain: Float,
+        highlightShoulder: Float, dither: Boolean, output: ByteArray,
+    )
     external fun viewPixels(handle: Long): ByteBuffer
     external fun releasePixels(handle: Long)
     external fun mergeBayer(

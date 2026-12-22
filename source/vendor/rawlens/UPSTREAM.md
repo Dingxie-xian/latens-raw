@@ -15,3 +15,14 @@ Ported files (Kotlin, in `src/main/java/app/flash/rawpipeline/`):
 - `CameraColorRepair.kt`: placeholder ForwardMatrix repair from ColorMatrix and sibling-camera
   borrowing for the same sensor (rawr-derived in RawLens). Changes: matrices are row-major,
   the `CameraManager` comes from `RawPipeline.cameraManager`, and the helper is internal.
+
+Display encoding (C++, in `src/main/cpp/`):
+
+- `display_transform.h` / `display_transform.cpp`: the "Basic" / Photographic neutral
+  mapper from `app/src/main/assets/shaders/display/agx_srgb8.glsl` (`basic_encoded`):
+  Khronos PBR Neutral highlight compression without the PBR shadow offset, peak-proportional
+  compression, path-to-white desaturation over the knee and the sRGB OETF. Changes: float32
+  C++ implementation and OpenMP rows, options for the linear exposure gain and the
+  `u_highlight_shoulder` knee control (default 1), the shader's `hash01` +/-0.5 LSB dither,
+  explicit 8-bit quantization and defined NaN/infinity handling. The highlight compression
+  itself is from Khronos PBR Neutral (Apache-2.0, noted in the RawLens shader header).

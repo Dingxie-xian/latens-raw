@@ -19,6 +19,8 @@ Camera2 RAW_SENSOR 与同帧元数据
 
 当 Camera2 元数据足够时，默认目标是线性 sRGB；调用方也可以传入自己的变换。高光重建和镜头阴影均可关闭。单张 RAW 中完全饱和而缺失的真实细节无法凭空恢复。
 
+高光重建使用软权重过渡：权重从 `0.95 × clip` 到 0.987 clip 点线性升到 1，clip 点及以上与原 opposed 一致，避免近剪切像素被硬阈值切成条纹。`LinearRgbImage.encodeSrgb8(DisplayTransformOptions)` 可选地把线性结果编码为传感器方向的 8-bit sRGB（RawLens Basic / Photographic neutral：线性曝光增益、高光肩部峰值比例压缩与向白去饱和、sRGB OETF、hash 抖动）；曝光增益由调用方给，旋转、EXIF、JPEG 编码和文件保存仍由宿主完成。
+
 项目围绕单帧显影组织这些步骤，并针对 Camera2 元数据、Android CPU／GPU 调度和内存访问进行了适配与优化。单帧接口执行上面的处理流程；同一库也提供其他兼容接口，组件来源和许可见[第三方声明](THIRD_PARTY_NOTICES.md)。
 
 ## 计算与性能
