@@ -1,8 +1,8 @@
 # Latens — Android RAW Image Processing Pipeline
 
-**A minimal single-frame RAW pipeline for Android: from Camera2 RAW to scene-linear RGB, with a built-in display path to 8-bit sRGB.**
+**A minimal single-frame RAW pipeline for Android — scene-linear RGB, natural subsurface-scattering detail, and a built-in display path to 8-bit sRGB.**
 
-Latens is an Android RAW development library that turns one Camera2 Bayer `RAW_SENSOR` frame and its per-frame metadata into interleaved Float32 RGB in scene-linear light. It keeps the sensor orientation and preserves negative values and highlight headroom above 1.0, so downstream algorithms can make their own rendering decisions. When a ready-to-view image is needed, the same linear result can be metered and encoded straight to 8-bit sRGB on the GPU or CPU, following RawLens' Basic ("Photographic neutral") transform. Formerly named RAW Pipeline, it follows one rule: **minimal necessary processing** — the shortest path from RAW to a high-precision linear base, plus an equally minimal optional display step; capture UI, rotation/EXIF, JPEG/HEIF encoding and file saving remain the host's responsibility.
+Latens is an Android RAW development library that turns one Camera2 Bayer `RAW_SENSOR` frame and its per-frame metadata into interleaved Float32 RGB in scene-linear light. Everything works on a **single frame**: one exposure plus its metadata, with no burst stacking, alignment or multi-frame ghosting. It keeps the sensor orientation and preserves negative values and highlight headroom above 1.0, so downstream algorithms can make their own rendering decisions. The development path is tuned for natural-looking results: chroma denoising is driven by the sensor noise model and does not smooth away the low-frequency colour gradients that carry skin's **subsurface scattering (SSS)**, and the default colour transform resolves DNG-style calibration rather than relying on the HAL's as-shot matrix. When a ready-to-view image is needed, the same linear result can be metered and encoded straight to 8-bit sRGB on the GPU or CPU, following RawLens' Basic ("Photographic neutral") transform. Formerly named RAW Pipeline, it follows one rule: **minimal necessary processing**; capture UI, rotation/EXIF, JPEG/HEIF encoding and file saving remain the host's responsibility.
 
 [中文说明](README.zh-CN.md) · [Technology and implementation](docs/TECHNOLOGY.md) · [Performance and measurement limits](docs/PERFORMANCE.md) · [Snapshot validation](docs/VALIDATION.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
@@ -28,7 +28,14 @@ Optional display path (same image, sensor orientation):
 
 **Highlight reconstruction.** The FILCamera-derived opposed-channel result is blended with a linear soft weight from `0.95 × clip` to the 0.987 clip point: at and above clip it matches the original opposed result, and near-clipped pixels ramp continuously instead of switching at a hard threshold. Highlight reconstruction and lens shading correction can each be disabled. Information lost above full clip cannot be recovered from a single frame.
 
-**Chroma denoise.** A green-channel noise model derived from `SENSOR_NOISE_PROFILE` drives the rawr denoiser; cameras that do not report a noise profile skip denoising. On Vulkan routes the denoiser runs on the GPU, and RGB-domain lens shading plus the linear color matrix are applied in its final shader pass.
+**Chroma denoise.** A green-channel noise model derived from `SENSOR_NOISE_PROFILE` drives the rawr ChromaDenoise port; cameras that do not report a noise profile skip denoising. On Vulkan routes the denoiser runs on the GPU, and RGB-domain lens shading plus the linear color matrix are applied in its final shader pass.
+
+## Natural rendering on a single frame
+
+- **One frame, no stacking.** A single RAW_SENSOR capture and its metadata produce the whole linear image — no burst, no alignment and no multi-frame ghosting, so one shutter press is enough.
+- **Chroma denoising that keeps SSS detail.** The rawr port runs on a half-resolution variance-stabilised plane, six à-trous scales with locally adaptive Wiener shrinkage, and a full-resolution luma-guided upsample that never changes linear luma. Its coarse-band threshold is set to `1.0` instead of rawr's default `1000`, which discards the mid/coarse chroma bands (3–6) that skin shading relies on, and `keepReal` preserves strong chroma edges. Denoising is driven by the camera's noise model and is skipped, not guessed, when no profile is reported.
+- **DNG-style colour calibration.** The default transform solves a dual-illuminant DNG model from the camera's static colour tags and the frame's as-shot neutral, repairing placeholder ForwardMatrix values instead of trusting them. The HAL's as-shot matrix is the documented fallback, and `ColorTransformSource.CAMERA2_HAL` forces it for A/B.
+- **Headroom kept until display.** Soft-weight highlight reconstruction and above-1.0 linear headroom keep highlight transitions continuous; exposure metering guards only limit brightening and never darken an already-bright frame, which protects shadow and midtone SSS detail; the display shoulder compresses instead of clipping.
 
 ## Display encoding and exposure
 

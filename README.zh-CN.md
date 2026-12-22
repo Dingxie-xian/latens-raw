@@ -1,8 +1,8 @@
 # Latens — Android RAW 影像处理管线
 
-**面向 Android 的极简单帧 RAW 管线：从 Camera2 RAW 到场景线性 RGB，并内置到 8-bit sRGB 的显示路径。**
+**面向 Android 的极简单帧 RAW 管线——场景线性 RGB、自然的次表面散射细节，以及内置的 8-bit sRGB 显示路径。**
 
-Latens（原名 RAW Pipeline）将一帧 Android Camera2 Bayer `RAW_SENSOR` 和同帧相机元数据转换为场景线性的 Float32 RGB。它保留传感器方向、负值和超过 1.0 的高光余量，供 HDR 和其他计算摄影算法自行决定后续渲染；需要直接显示时，同一帧线性结果也可以在内置的测光与显示编码下直接输出 8-bit sRGB（GPU 或 CPU），遵循 RawLens Basic（“Photographic neutral”）显示变换。项目遵循“最小必要处理”：从 RAW 到高精度线性底图，再到可显示输出的最短路径；采集 UI、旋转/EXIF、JPEG/HEIF 编码与文件保存留给宿主应用。
+Latens（原名 RAW Pipeline）将一帧 Android Camera2 Bayer `RAW_SENSOR` 和同帧相机元数据转换为场景线性的 Float32 RGB。全部处理都基于**单帧**：一次曝光和它的元数据，没有多帧合成、对齐或鬼影问题。它保留传感器方向、负值和超过 1.0 的高光余量，供 HDR 和其他计算摄影算法自行决定后续渲染。显影路径为自然观感而调校：色度降噪由传感器噪声模型驱动，不会抹平承载皮肤**次表面散射（SSS）**的低频色度渐变；默认色彩变换解算 DNG 风格标定，而不是依赖 HAL 的 as-shot 矩阵。需要直接显示时，同一帧线性结果也可以在内置的测光与显示编码下直接输出 8-bit sRGB（GPU 或 CPU），遵循 RawLens Basic（“Photographic neutral”）显示变换。项目遵循“最小必要处理”：采集 UI、旋转/EXIF、JPEG/HEIF 编码与文件保存留给宿主应用。
 
 [English](README.md) · [技术与实现](docs/TECHNOLOGY.md) · [性能及测试边界](docs/PERFORMANCE.md) · [第三方来源与许可证](THIRD_PARTY_NOTICES.md)
 
@@ -28,7 +28,14 @@ Camera2 RAW_SENSOR 与同帧元数据
 
 **高光重建。** FILCamera 的 opposed 通道结果使用软权重过渡：权重从 `0.95 × clip` 线性升到 0.987 clip 点，clip 点及以上与原 opposed 结果一致，近剪切像素连续过渡而不是被硬阈值切成条纹。高光重建和镜头阴影校正可以各自关闭。单帧中完全剪切丢失的信息无法恢复。
 
-**色度降噪。** 由 `SENSOR_NOISE_PROFILE` 推得的绿色通道噪声模型驱动 rawr 降噪；相机未报告噪声曲线时跳过降噪。Vulkan 路线上色度降噪在 GPU 上运行，RGB 域镜头阴影与线性色彩矩阵在它的最终着色器阶段一并完成。
+**色度降噪。** 由 `SENSOR_NOISE_PROFILE` 推得的绿色通道噪声模型驱动 rawr ChromaDenoise 移植；相机未报告噪声曲线时跳过降噪。Vulkan 路线上色度降噪在 GPU 上运行，RGB 域镜头阴影与线性色彩矩阵在它的最终着色器阶段一并完成。
+
+## 单帧自然渲染
+
+- **一帧即可，无需堆栈。** 一次 RAW_SENSOR 曝光与同帧元数据就能得到整张线性图：没有 burst、没有对齐、没有多帧鬼影，按一次快门就够。
+- **保留 SSS 细节的色度降噪。** rawr 移植在半分辨率方差稳定平面上运行，做六个尺度的 à-trous 局部自适应 Wiener 收缩，再用全分辨率亮度引导上采样，且从不改变线性亮度。粗尺度阈值设为 `1.0` 而不是 rawr 默认的 `1000`——后者会丢掉皮肤明暗所依赖的中粗色度带（3–6）；`keepReal` 保留强色度边缘。降噪由相机的噪声模型驱动，相机未报告时跳过而非猜测。
+- **DNG 风格色彩标定。** 默认变换用相机静态色彩标签和本帧 as-shot neutral 解算双光源 DNG 模型，并修复占位 ForwardMatrix 而不是直接信任它。HAL 的 as-shot 矩阵是文档化的回退路线，`ColorTransformSource.CAMERA2_HAL` 可强制走它做 A/B。
+- **高光余量保留到显示阶段。** 软权重高光重建与超过 1.0 的线性余量让高光过渡连续；曝光测光护栏只限制提亮，不会压暗已经明亮的画面，从而保护阴影和中间调的 SSS 细节；显示肩部只做压缩而不硬剪。
 
 ## 显示编码与曝光
 
