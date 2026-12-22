@@ -28,4 +28,6 @@ python bench/measure.py 'v010=out/bin/v010' 'v020=out/replay/fil_bench' --adb $a
 
 `bench/live` 是简易的 Camera2 测试 APK。通过 `source/gradlew.bat -p bench/live assembleDebug -PprobeAar=<绝对 AAR 路径>` 构建。`live_replay.py` 从实际 `RawSingleCapture` 经 `RawPipeline.process` 获取 RGB，交叉核对传感器时间戳和中心行。它独立记录快门、处理调用、原生耗时和各阶段。这条路径会打开摄像头，完成后清理自己的安装并熄屏。
 
+`fil_bench parity` 在设备上验证高光重建与完整 RGB 路线的 CPU/GPU 一致性。`bench/live` 的 probe 首次 shot 会额外打印一行 `DISPLAY`：调用 `LinearRgbImage.encodeSrgb8`，把中间一行与设备端 RawLens Basic 参考实现对比（无抖动路径应逐字节一致）。
+
 `check_aar.py` 核对 AAR 的非原生条目、ARM64 动态符号和系统库依赖。`source/src/test/cpp` 是原生回归测试入口。`source/src/androidTest` 保留现有 Android 回归。固定版本和实测测试二进制的对应关系见 [实验版本清单](../artifacts/benchmark-variants.md)。

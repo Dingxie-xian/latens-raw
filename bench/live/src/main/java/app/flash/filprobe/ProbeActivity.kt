@@ -20,6 +20,8 @@ import android.util.Log
 import android.util.Size
 import android.view.Surface
 import android.view.TextureView
+import app.flash.rawpipeline.DisplayTransformOptions
+import app.flash.rawpipeline.LinearRgbImage
 import app.flash.rawpipeline.RawSingleCapture
 import app.flash.rawpipeline.RawDevelopmentBackend
 import app.flash.rawpipeline.RawPipeline
@@ -165,6 +167,7 @@ class ProbeActivity : Activity(), TextureView.SurfaceTextureListener {
                     val line = java.nio.FloatBuffer.allocate(image.width * 3)
                     image.copyRowsTo(line, image.height / 2, 1)
                     check(line.array().all(Float::isFinite) && line.array().any { it != 0f })
+                    if (shot == 0) verifyDisplayEncoding(image, done)
                     fun ms(ns: Long) = ns / 1e6
                     Log.i(TAG, String.format(Locale.US,
                         "FIL run=%d requested=%s backend=%s size=%dx%d capture_ms=%.4f worker_ms=%.4f process_ms=%.4f " +
@@ -181,6 +184,59 @@ class ProbeActivity : Activity(), TextureView.SurfaceTextureListener {
                 Trace.endAsyncSection("Flash shutter to linear RGB", shot)
                 end(IllegalStateException("Failed processing a live Camera2 image", failure))
             }
+        }
+    }
+
+    private fun verifyDisplayEncoding(image: LinearRgbImage, processDoneNs: Long) {
+        val plain = image.encodeSrgb8(DisplayTransformOptions(dither = false))
+        val plainDone = SystemClock.elapsedRealtimeNanos()
+        check(plain.size == image.width * image.height * 3)
+        val row = java.nio.FloatBuffer.allocate(image.width * 3)
+        image.copyRowsTo(row, image.height / 2, 1)
+        val pixels = row.array()
+        val rowOffset = (image.height / 2) * image.width * 3
+        var mismatches = 0
+        var maxDifference = 0
+        for (x in 0 until image.width) {
+            val base = x * 3
+            val expected = displayReference(pixels[base], pixels[base + 1], pixels[base + 2])
+            for (channel in 0..2) {
+                val actual = plain[rowOffset + base + channel].toInt() and 255
+                val difference = kotlin.math.abs(actual - expected[channel])
+                if (difference > 0) mismatches++
+                maxDifference = maxOf(maxDifference, difference)
+            }
+        }
+        check(maxDifference <= 1) { "Display encoding differs from the reference by $maxDifference" }
+        val dithered = image.encodeSrgb8(DisplayTransformOptions())
+        val ditheredDone = SystemClock.elapsedRealtimeNanos()
+        check(dithered.size == plain.size)
+        val sum = dithered.sumOf { (it.toInt() and 255).toLong() }
+        check(sum > 0L && sum < dithered.size.toLong() * 255L)
+        Log.i(TAG, String.format(Locale.US,
+            "DISPLAY size=%dx%d encode_ms=%.4f dither_ms=%.4f row_diff_bytes=%d row_max_diff=%d sum=%d",
+            image.width, image.height, (plainDone - processDoneNs) / 1e6, (ditheredDone - plainDone) / 1e6,
+            mismatches, maxDifference, sum))
+    }
+
+    // RawLens Basic / Photographic neutral reference for the no-dither comparison row.
+    private fun displayReference(r: Float, g: Float, b: Float): IntArray {
+        val values = floatArrayOf(maxOf(r, 0f), maxOf(g, 0f), maxOf(b, 0f))
+        val peak = maxOf(values[0], maxOf(values[1], values[2]))
+        val knee = 0.76f - 0.16f
+        if (peak > knee) {
+            val d = 1f - knee
+            val mapped = 1f - d * (d / (peak + d - knee))
+            val scale = mapped / peak
+            for (channel in 0..2) values[channel] *= scale
+            val white = 1f - 1f / (1f + 0.15f * (peak - mapped))
+            for (channel in 0..2) values[channel] += (mapped - values[channel]) * white
+        }
+        return IntArray(3) { channel ->
+            val value = values[channel].coerceIn(0f, 1f)
+            val encoded = if (value <= 0.0031308f) 12.92f * value
+                          else 1.055f * Math.pow(value.toDouble(), 1.0 / 2.4).toFloat() - 0.055f
+            kotlin.math.floor(encoded.coerceIn(0f, 1f) * 255f + 0.5f).toInt()
         }
     }
 
