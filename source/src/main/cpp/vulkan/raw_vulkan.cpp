@@ -1,6 +1,8 @@
 #include "raw_vulkan.h"
 
 #include "../amaze/demosaic.h"
+#include "../display_transform.h"
+#include "../raw_parallel.h"
 #include "../raw_trace.h"
 #include "amaze/Amaze.hpp"
 #include "chroma_pipeline.h"
@@ -9,6 +11,8 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstdint>
 #include <cstring>
 #include <memory>
 #include <mutex>
@@ -104,6 +108,176 @@ public:
 private:
     amaze::LinearRgbBufferView view_;
     std::vector<std::unique_ptr<Buffer>> bands_;
+};
+
+// Even row split shared with ChromaPipeline: keeps both linear RGB bands below 128 MB.
+uint32_t displayBandRows(int height) {
+    if (height < 4) return uint32_t(height);
+    const uint32_t rows = (uint32_t(height) / 2u) & ~1u;
+    return rows >= 2u ? rows : uint32_t(height);
+}
+
+class DisplayPipeline {
+public:
+    DisplayPipeline(VkDevice device, VkPipelineCache cache, const VkPhysicalDeviceProperties& properties,
+                    const VkPhysicalDeviceMemoryProperties& memory, VkDeviceSize bufferLimit)
+        : device_(device), cache_(cache), limits_(properties.limits), memory_(memory), bufferLimit_(bufferLimit) {
+        if (limits_.maxPerStageDescriptorStorageBuffers < 3 || limits_.maxPushConstantsSize < sizeof(Constants)) {
+            throw std::runtime_error("This Vulkan device does not support the display encoding pipeline.");
+        }
+        try {
+            const std::array<VkDescriptorSetLayoutBinding, 3> bindings{{
+                {0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr},
+                {1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr},
+                {2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr},
+            }};
+            VkDescriptorSetLayoutCreateInfo setInfo{};
+            setInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+            setInfo.bindingCount = uint32_t(bindings.size());
+            setInfo.pBindings = bindings.data();
+            check(vkCreateDescriptorSetLayout(device_, &setInfo, nullptr, &setLayout_), "Create display descriptor layout");
+
+            const VkPushConstantRange range{VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(Constants)};
+            VkPipelineLayoutCreateInfo layoutInfo{};
+            layoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+            layoutInfo.setLayoutCount = 1;
+            layoutInfo.pSetLayouts = &setLayout_;
+            layoutInfo.pushConstantRangeCount = 1;
+            layoutInfo.pPushConstantRanges = &range;
+            check(vkCreatePipelineLayout(device_, &layoutInfo, nullptr, &layout_), "Create display pipeline layout");
+
+            const VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 3};
+            VkDescriptorPoolCreateInfo poolInfo{};
+            poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+            poolInfo.maxSets = 1;
+            poolInfo.poolSizeCount = 1;
+            poolInfo.pPoolSizes = &size;
+            check(vkCreateDescriptorPool(device_, &poolInfo, nullptr, &pool_), "Create display descriptor pool");
+            VkDescriptorSetAllocateInfo allocate{};
+            allocate.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+            allocate.descriptorPool = pool_;
+            allocate.descriptorSetCount = 1;
+            allocate.pSetLayouts = &setLayout_;
+            check(vkAllocateDescriptorSets(device_, &allocate, &set_), "Allocate display descriptors");
+            pipeline_ = createComputePipeline(device_, cache_, layout_, "display_encode.comp");
+        } catch (...) {
+            release();
+            throw;
+        }
+    }
+    ~DisplayPipeline() { release(); }
+    DisplayPipeline(const DisplayPipeline&) = delete;
+    DisplayPipeline& operator=(const DisplayPipeline&) = delete;
+
+    void upload(const std::vector<float>& rgb, int width, int height, const DisplayTransformOptions& options) {
+        if (width <= 0 || height <= 0 || rgb.size() != size_t(width) * size_t(height) * 3 ||
+            !std::isfinite(options.exposureGain) || options.exposureGain < 0.0f ||
+            !std::isfinite(options.highlightShoulder) || options.highlightShoulder < 0.0f ||
+            options.highlightShoulder > 1.0f) {
+            throw std::invalid_argument("Invalid display encoding input.");
+        }
+        configure(width, height);
+        const uint32_t bandRows = displayBandRows(height);
+        const size_t topFloats = size_t(bandRows) * size_t(width) * 3;
+        std::memcpy(buffers_->top.mapped(), rgb.data(), topFloats * sizeof(float));
+        buffers_->top.flush();
+        std::memcpy(buffers_->bottom.mapped(), rgb.data() + topFloats, (rgb.size() - topFloats) * sizeof(float));
+        buffers_->bottom.flush();
+        constants_ = {
+            {uint32_t(width), uint32_t(height), bandRows, options.dither ? 1u : 0u},
+            {options.exposureGain, 0.76f - 0.16f * options.highlightShoulder, 0.0f, 0.0f},
+        };
+    }
+
+    void record(VkCommandBuffer command) const {
+        vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline_);
+        vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_COMPUTE, layout_, 0, 1, &set_, 0, nullptr);
+        vkCmdPushConstants(command, layout_, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(Constants), &constants_);
+        vkCmdDispatch(command, ceilDiv(uint32_t(width_), kLocal), ceilDiv(uint32_t(height_), kLocal), 1);
+    }
+
+    void readback(uint8_t* destinationRgb8) const {
+        buffers_->output.invalidate();
+        const auto* pixels = static_cast<const uint32_t*>(buffers_->output.mapped());
+        const size_t count = size_t(width_) * size_t(height_);
+        [[maybe_unused]] const int workers = rawWorkers(count);
+        #pragma omp parallel for schedule(static) num_threads(workers) if(workers > 1)
+        for (size_t i = 0; i < count; ++i) {
+            const uint32_t value = pixels[i];
+            destinationRgb8[i * 3] = uint8_t(value);
+            destinationRgb8[i * 3 + 1] = uint8_t(value >> 8);
+            destinationRgb8[i * 3 + 2] = uint8_t(value >> 16);
+        }
+    }
+
+private:
+    struct Constants {
+        std::array<uint32_t, 4> dims;
+        std::array<float, 4> params;
+    };
+    static_assert(sizeof(Constants) == 32);
+    static constexpr uint32_t kLocal = 16;
+
+    struct Buffers {
+        Buffers(VkDevice device, const VkPhysicalDeviceMemoryProperties& memory, int width, int height, uint32_t bandRows)
+            : top(device, memory, size_t(bandRows) * size_t(width) * 3 * sizeof(float), BufferMemory::Readback),
+              bottom(device, memory, size_t(std::max(1, height - int(bandRows))) * size_t(width) * 3 * sizeof(float),
+                     BufferMemory::Readback),
+              output(device, memory, size_t(width) * size_t(height) * sizeof(uint32_t), BufferMemory::Readback) {}
+        Buffer top;
+        Buffer bottom;
+        Buffer output;
+    };
+
+    void configure(int width, int height) {
+        if (buffers_ && width == width_ && height == height_) return;
+        const uint32_t bandRows = displayBandRows(height);
+        const size_t topBytes = size_t(bandRows) * size_t(width) * 3 * sizeof(float);
+        const size_t bottomBytes = size_t(std::max(1, height - int(bandRows))) * size_t(width) * 3 * sizeof(float);
+        const size_t outputBytes = size_t(width) * size_t(height) * sizeof(uint32_t);
+        if (topBytes > bufferLimit_ || bottomBytes > bufferLimit_ || outputBytes > bufferLimit_) {
+            throw std::runtime_error("Display encoding image exceeds this Vulkan device's storage buffer size.");
+        }
+        if (ceilDiv(uint32_t(width), kLocal) > limits_.maxComputeWorkGroupCount[0] ||
+            ceilDiv(uint32_t(height), kLocal) > limits_.maxComputeWorkGroupCount[1]) {
+            throw std::runtime_error("Display encoding image exceeds this Vulkan device's dispatch limits.");
+        }
+        buffers_ = std::make_unique<Buffers>(device_, memory_, width, height, bandRows);
+        const std::array<VkDescriptorBufferInfo, 3> inputs{
+            buffers_->top.descriptor(), buffers_->bottom.descriptor(), buffers_->output.descriptor(),
+        };
+        std::array<VkWriteDescriptorSet, 3> writes{};
+        for (uint32_t i = 0; i < writes.size(); ++i) {
+            writes[i] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, set_, i, 0, 1,
+                         VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, nullptr, &inputs[i], nullptr};
+        }
+        vkUpdateDescriptorSets(device_, writes.size(), writes.data(), 0, nullptr);
+        width_ = width;
+        height_ = height;
+    }
+
+    void release() {
+        buffers_.reset();
+        if (pipeline_) vkDestroyPipeline(device_, pipeline_, nullptr);
+        if (pool_) vkDestroyDescriptorPool(device_, pool_, nullptr);
+        if (layout_) vkDestroyPipelineLayout(device_, layout_, nullptr);
+        if (setLayout_) vkDestroyDescriptorSetLayout(device_, setLayout_, nullptr);
+    }
+
+    VkDevice device_;
+    VkPipelineCache cache_;
+    VkPhysicalDeviceLimits limits_;
+    VkPhysicalDeviceMemoryProperties memory_;
+    VkDeviceSize bufferLimit_;
+    VkDescriptorSetLayout setLayout_ = VK_NULL_HANDLE;
+    VkPipelineLayout layout_ = VK_NULL_HANDLE;
+    VkDescriptorPool pool_ = VK_NULL_HANDLE;
+    VkDescriptorSet set_ = VK_NULL_HANDLE;
+    VkPipeline pipeline_ = VK_NULL_HANDLE;
+    std::unique_ptr<Buffers> buffers_;
+    Constants constants_{};
+    int width_ = 0;
+    int height_ = 0;
 };
 
 struct RawBuffers {
@@ -344,6 +518,19 @@ public:
             const TraceSection trace("Chroma denoise GPU readback");
             chroma_->readback(rgb);
         }
+    }
+
+    void encodeDisplay(const std::vector<float>& rgb, int width, int height,
+                       const DisplayTransformOptions& options, uint8_t* destinationRgb8) {
+        if (!display_) {
+            display_ = std::make_unique<DisplayPipeline>(device_, cache_, properties_, memory_, bufferLimit_);
+        }
+        display_->upload(rgb, width, height, options);
+        beginCommands();
+        display_->record(command_);
+        computeBarrier(command_, VK_PIPELINE_STAGE_HOST_BIT, VK_ACCESS_HOST_READ_BIT);
+        submitAndWait();
+        display_->readback(destinationRgb8);
     }
 
     SingleBayerVulkan developSingle(const RawPlane& raw, const BayerRaster& raster,
@@ -687,6 +874,7 @@ private:
         filRgb_.reset();
         fil_.reset();
         chroma_.reset();
+        display_.reset();
         if (timestamps_) vkDestroyQueryPool(device_, timestamps_, nullptr);
         if (expand_) vkDestroyPipeline(device_, expand_, nullptr);
         if (prepare_) vkDestroyPipeline(device_, prepare_, nullptr);
@@ -725,6 +913,7 @@ private:
     std::unique_ptr<FilPipeline> fil_;
     std::unique_ptr<RgbReadback> filRgb_;
     std::unique_ptr<ChromaPipeline> chroma_;
+    std::unique_ptr<DisplayPipeline> display_;
 };
 
 struct SharedVulkan {
@@ -747,6 +936,22 @@ decltype(auto) withRawVulkan(Work&& work) {
         return work(*state.gpu);
     } catch (...) {
         // Recreate on the next request if the device or command failed partway.
+        state.gpu.reset();
+        throw;
+    }
+}
+
+// Display encoding only reuses an already-created device, so the CPU development backend
+// and callers that never touched Vulkan keep a CPU-only path.
+template<typename Work>
+bool withExistingRawVulkan(Work&& work) {
+    auto& state = sharedVulkan();
+    const std::lock_guard<std::mutex> lock(state.mutex);
+    if (!state.gpu) return false;
+    try {
+        work(*state.gpu);
+        return true;
+    } catch (...) {
         state.gpu.reset();
         throw;
     }
@@ -785,6 +990,25 @@ bool denoiseChromaVulkan(std::vector<float>& rgb, int width, int height,
         gpu.denoiseChroma(rgb, width, height, whiteBalance, noise, raster, shading, matrix);
     });
     return true;
+}
+
+bool encodeDisplaySrgb8Vulkan(const std::vector<float>& linearRgb, int width, int height,
+    const DisplayTransformOptions& options, uint8_t* destinationRgb8) {
+    if (width <= 0 || height <= 0 || linearRgb.size() != size_t(width) * size_t(height) * 3 ||
+        !destinationRgb8 || !std::isfinite(options.exposureGain) || options.exposureGain < 0.0f ||
+        !std::isfinite(options.highlightShoulder) || options.highlightShoulder < 0.0f ||
+        options.highlightShoulder > 1.0f) {
+        return false;
+    }
+    try {
+        return withExistingRawVulkan([&](RawVulkan& gpu) {
+            gpu.encodeDisplay(linearRgb, width, height, options, destinationRgb8);
+        });
+    } catch (const std::runtime_error&) {
+        return false;
+    } catch (const std::bad_alloc&) {
+        return false;
+    }
 }
 
 } // namespace flash::rawpipeline

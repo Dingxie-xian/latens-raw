@@ -9,6 +9,7 @@
 #include "raw_develop.h"
 #include "raw_trace.h"
 #include "single_frame.h"
+#include "vulkan/raw_vulkan.h"
 
 #include <algorithm>
 #include <array>
@@ -453,6 +454,11 @@ Java_app_flash_rawpipeline_NativePipeline_encodeDisplaySrgb8(
         const DisplayTransformOptions options{exposureGain, highlightShoulder, dither == JNI_TRUE};
         auto* encoded = static_cast<uint8_t*>(env.GetPrimitiveArrayCritical(output, nullptr));
         if (!encoded) throw std::runtime_error("Could not access the display output buffer.");
+        if (encodeDisplaySrgb8Vulkan(rgb, width, height, options, encoded)) {
+            env.ReleasePrimitiveArrayCritical(output, encoded, 0);
+            checkJava(env);
+            return 0;
+        }
         try {
             encodeDisplaySrgb8(rgb.data(), width, height, options, encoded);
         } catch (...) {

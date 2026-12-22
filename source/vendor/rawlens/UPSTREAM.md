@@ -26,6 +26,8 @@ Display encoding (C++, in `src/main/cpp/`):
   `u_highlight_shoulder` knee control (default 1), the shader's `hash01` +/-0.5 LSB dither,
   explicit 8-bit quantization and defined NaN/infinity handling. The highlight compression
   itself is from Khronos PBR Neutral (Apache-2.0, noted in the RawLens shader header).
+  The `vulkan/shaders/display_encode.comp` compute shader mirrors the same transform for
+  the GPU path of `encodeSrgb8`; it writes RGBA8 and unpacks to the RGB output.
 
 Exposure metering (C++, in `src/main/cpp/`):
 

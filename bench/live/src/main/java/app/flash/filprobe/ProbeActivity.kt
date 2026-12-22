@@ -254,32 +254,27 @@ class ProbeActivity : Activity(), TextureView.SurfaceTextureListener {
         check(sum > 0L && sum < dithered.size.toLong() * 255L)
         val encodeMs = plainSamples.sorted()[1] / 1e6
         val ditherMs = ditherSamples.sorted()[1] / 1e6
-        if (run == 0) {
-            val row = java.nio.FloatBuffer.allocate(image.width * 3)
-            image.copyRowsTo(row, image.height / 2, 1)
-            val pixels = row.array()
-            val rowOffset = (image.height / 2) * image.width * 3
-            var mismatches = 0
-            var maxDifference = 0
-            for (x in 0 until image.width) {
-                val base = x * 3
-                val expected = displayReference(pixels[base], pixels[base + 1], pixels[base + 2])
-                for (channel in 0..2) {
-                    val actual = plain[rowOffset + base + channel].toInt() and 255
-                    val difference = kotlin.math.abs(actual - expected[channel])
-                    if (difference > 0) mismatches++
-                    maxDifference = maxOf(maxDifference, difference)
-                }
+        val checkRow = (image.height / 2 + run * 97) % image.height
+        val row = java.nio.FloatBuffer.allocate(image.width * 3)
+        image.copyRowsTo(row, checkRow, 1)
+        val pixels = row.array()
+        val rowOffset = checkRow * image.width * 3
+        var mismatches = 0
+        var maxDifference = 0
+        for (x in 0 until image.width) {
+            val base = x * 3
+            val expected = displayReference(pixels[base], pixels[base + 1], pixels[base + 2])
+            for (channel in 0..2) {
+                val actual = plain[rowOffset + base + channel].toInt() and 255
+                val difference = kotlin.math.abs(actual - expected[channel])
+                if (difference > 0) mismatches++
+                maxDifference = maxOf(maxDifference, difference)
             }
-            check(maxDifference <= 1) { "Display encoding differs from the reference by $maxDifference" }
-            Log.i(TAG, String.format(Locale.US,
-                "DISPLAY run=%d size=%dx%d encode_ms=%.4f dither_ms=%.4f row_diff_bytes=%d row_max_diff=%d sum=%d",
-                run, image.width, image.height, encodeMs, ditherMs, mismatches, maxDifference, sum))
-        } else {
-            Log.i(TAG, String.format(Locale.US,
-                "DISPLAY run=%d size=%dx%d encode_ms=%.4f dither_ms=%.4f sum=%d",
-                run, image.width, image.height, encodeMs, ditherMs, sum))
         }
+        check(maxDifference <= 1) { "Display encoding differs from the reference by $maxDifference" }
+        Log.i(TAG, String.format(Locale.US,
+            "DISPLAY run=%d size=%dx%d encode_ms=%.4f dither_ms=%.4f row=%d row_diff_bytes=%d row_max_diff=%d sum=%d",
+            run, image.width, image.height, encodeMs, ditherMs, checkRow, mismatches, maxDifference, sum))
     }
 
     // RawLens Basic / Photographic neutral reference for the no-dither comparison row.

@@ -42,6 +42,7 @@ endforeach()
 foreach(shader_name IN ITEMS
     chroma_mean.comp chroma_bias.comp chroma_pre.comp
     chroma_atrous.comp chroma_shrink.comp chroma_final.comp
+    display_encode.comp
 )
     set(source "${shader_dir}/${shader_name}")
     set(binary "${shader_build_dir}/${shader_name}.spv")

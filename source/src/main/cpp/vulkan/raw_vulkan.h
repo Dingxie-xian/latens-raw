@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../chroma_denoise.h"
+#include "../display_transform.h"
 #include "../raw_develop.h"
 
 namespace flash::rawpipeline {
@@ -22,5 +23,11 @@ SingleBayerVulkan developSingleVulkan(const RawPlane& raw, const BayerRaster& ra
 bool denoiseChromaVulkan(std::vector<float>& rgb, int width, int height,
     const std::array<float, 3>& whiteBalance, const ChromaNoiseModel& noise,
     const BayerRaster& raster, const ShadingGrid& shading, const std::array<float, 9>& matrix);
+
+// GPU display encoding: scene-linear sRGB Float32 -> sRGB 8-bit RGB, mirroring
+// encodeDisplaySrgb8 in display_transform.cpp. Returns false when the device cannot host
+// the pipeline or the inputs are invalid, so the caller can keep its CPU path.
+bool encodeDisplaySrgb8Vulkan(const std::vector<float>& linearRgb, int width, int height,
+    const DisplayTransformOptions& options, uint8_t* destinationRgb8);
 
 } // namespace flash::rawpipeline
